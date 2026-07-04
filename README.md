@@ -109,7 +109,7 @@ ReceiptGenerator/
 │   │   ├── navigation/                 # Header responsivo com menu do usuário
 │   │   ├── profile/                    # Edição de perfil (nome, telefone, e-mail, senha)
 │   │   ├── receipts/                   # Emissão, edição, cancelamento e compartilhamento de recibos
-│   │   ├── report/                     # Relatório mensal com exportação CSV e impressão
+│   │   ├── report/                     # Relatório mensal com exportação Excel e impressão
 │   │   ├── users/                      # Gestão de usuários (admin)
 │   │   ├── auth.service.ts             # Login, logout, refresh, extração de claims do JWT
 │   │   ├── user.service.ts             # Usuários e perfil
@@ -282,9 +282,9 @@ O motorista acessa **Recibos → Criar Novo Recibo** e preenche:
 
 **Admin emitindo em nome de outro motorista**: ao criar um recibo, o admin pode selecionar o motorista responsável via campo `driverUserId`. O recibo é criado com a numeração e o nome daquele motorista.
 
-### Filtro de recibos por período
+### Filtro de recibos por período e motorista
 
-A listagem de recibos suporta filtros opcionais de mês e ano via seletores na interface. A paginação é reiniciada ao aplicar ou limpar filtros. São exibidos 20 recibos por página.
+A listagem de recibos suporta filtros opcionais de mês, ano e (para admins) motorista via seletores na interface. A paginação é reiniciada ao aplicar ou limpar filtros. São exibidos 20 recibos por página.
 
 ### Cancelamento de recibos (soft delete)
 
@@ -302,7 +302,7 @@ Ao clicar em **Compartilhar**:
 1. O frontend solicita o PDF ao backend: `GET /api/receipts/{id}/pdf`
 2. O PDF é gerado em memória pelo QuestPDF e retornado como `application/pdf`
 3. Se o dispositivo suportar **Web Share API** (Android/iOS), o PDF é compartilhado diretamente (WhatsApp, e-mail, Drive, etc.)
-4. Caso contrário, o arquivo é baixado automaticamente como `recibo-XXXXXX.pdf`
+4. Caso contrário, o arquivo é baixado automaticamente como `Coopertaxi-Jundiai-recibo-XXXXXX.pdf`
 
 ### Gestão de clientes
 
@@ -341,8 +341,8 @@ Disponível para **todos os perfis** (motoristas veem apenas os próprios dados)
 - Tabela com: mês/ano, quantidade de recibos, valor médio, valor total
 - Totalizador geral ao final
 - **Filtros**: mês, ano, e (para admins) seleção de motorista específico
-- **Exportar CSV**: download do relatório filtrado com BOM UTF-8 para compatibilidade com Excel
-- **Imprimir**: aciona `window.print()` para impressão otimizada
+- **Exportar Excel**: download do relatório filtrado como `.xlsx` formatado (cabeçalho destacado, colunas dimensionadas, valores em R$)
+- **Imprimir**: aciona `window.print()` para impressão em A4 otimizada
 
 ---
 
@@ -388,7 +388,7 @@ Disponível para **todos os perfis** (motoristas veem apenas os próprios dados)
 
 | Método | Rota | Parâmetros | Descrição |
 |---|---|---|---|
-| GET | `/api/receipts` | `page`, `pageSize`, `month?`, `year?`, `includeCancelled?` | Lista paginada; motoristas veem apenas os seus; `includeCancelled` só funciona para admins |
+| GET | `/api/receipts` | `page`, `pageSize`, `month?`, `year?`, `includeCancelled?`, `driverUserId?` | Lista paginada; motoristas veem apenas os seus; `includeCancelled` e `driverUserId` só funcionam para admins |
 | GET | `/api/receipts/{id}` | — | Detalhe do recibo |
 | POST | `/api/receipts` | — | Cria recibo; admin pode informar `driverUserId` para emitir em nome de outro |
 | PUT | `/api/receipts/{id}` | — | Atualiza recibo |
@@ -641,7 +641,7 @@ Melhorias planejadas em `MELHORIAS.md`, organizadas por prioridade:
 - Cancelamento lógico de recibos com marca d'água no PDF ✅
 - Reset de senha pelo administrador ✅
 - Campo `UpdatedAt` na entidade `User` ✅
-- Exportação do relatório em CSV ✅
+- Exportação do relatório em Excel (.xlsx formatado) ✅
 - Edição de clientes na interface ✅
 - Campos estruturados de endereço no cadastro de clientes (logradouro, número, complemento, bairro, cidade, UF, CEP) ✅
 - Preenchimento automático de endereço por CEP via ViaCEP ✅
