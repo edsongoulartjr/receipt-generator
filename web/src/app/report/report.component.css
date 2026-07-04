@@ -109,12 +109,38 @@
 }
 
 @media print {
+    /* Ocultar filtros e botões de ação */
     .no-print,
     .filters-card {
         display: none !important;
     }
 
+    /* Zerar margem herdada do layout */
     .container {
         margin-top: 0;
+        padding: 0;
+    }
+
+    /* Cards de resumo em linha na impressão */
+    .summary-cards {
+        grid-template-columns: repeat(3, 1fr);
+        gap: 8px;
+        margin-bottom: 12px;
+        page-break-inside: avoid;
+    }
+
+    .summary-card {
+        padding: 10px 12px;
+        border: 1px solid #ccc;
+    }
+
+    /* Tabela não deve quebrar entre páginas */
+    .report-table {
+        width: 100%;
+        page-break-inside: avoid;
+    }
+
+    .report-table tr {
+        page-break-inside: avoid;
     }
 }

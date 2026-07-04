@@ -58,13 +58,14 @@
                     <h4>Motorista</h4>
                     <p class="form-message error" *ngIf="driversLoadError" role="alert">{{ driversLoadError }}</p>
                     <div class="form-group" *ngIf="!driversLoadError">
-                        <label for="driverSelect">Motorista responsável</label>
+                        <label for="driverSelect">Motorista responsável <span class="optional-hint">(opcional)</span></label>
                         <select id="driverSelect" [(ngModel)]="selectedDriverId" name="driverSelect"
-                            class="form-control" required>
-                            <option [ngValue]="null" disabled>Selecione o motorista</option>
+                            class="form-control">
+                            <option [ngValue]="null">Eu mesmo (usuário logado)</option>
                             <option *ngFor="let d of drivers; trackBy: trackByUserId"
                                 [ngValue]="d.id">{{ d.fullName || d.username }}</option>
                         </select>
+                        <p class="field-hint">Deixe em branco para emitir o recibo em seu próprio nome.</p>
                     </div>
                 </div>
 
@@ -149,8 +150,14 @@
                     <option [ngValue]="undefined">Todos os anos</option>
                     <option *ngFor="let y of availableYears; trackBy: trackByYear" [ngValue]="y">{{ y }}</option>
                 </select>
+                <select *ngIf="authService.isAdminOrAbove()"
+                    [(ngModel)]="filterDriverId" (ngModelChange)="onFilterChange()" name="filterDriverId"
+                    aria-label="Filtrar por motorista" class="form-control filter-select">
+                    <option [ngValue]="undefined">Todos os motoristas</option>
+                    <option *ngFor="let d of drivers; trackBy: trackByUserId" [ngValue]="d.id">{{ d.fullName || d.username }}</option>
+                </select>
                 <button type="button" class="btn btn-secondary btn-sm" (click)="clearFilter()"
-                    *ngIf="filterMonth !== undefined || filterYear !== undefined">
+                    *ngIf="filterMonth !== undefined || filterYear !== undefined || filterDriverId !== undefined">
                     Limpar filtro
                 </button>
             </div>

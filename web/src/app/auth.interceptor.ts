@@ -40,10 +40,14 @@ function handle401(
         authService.refreshTokenSubject.next(response.accessToken);
         return next(withBearer(req, response.accessToken));
       }),
-      catchError(err => {
+      catchError((err: HttpErrorResponse) => {
         authService.isRefreshing = false;
-        // Refresh falhou — sessão encerrada
-        authService.logout();
+        // Só desloga quando o refresh token é genuinamente inválido/expirado (401/403).
+        // Erros de rede (status 0) ou falhas de servidor (5xx) não encerram a sessão —
+        // o usuário continua logado e tenta novamente.
+        if (err.status === 401 || err.status === 403) {
+          authService.logout();
+        }
         return throwError(() => err);
       })
     );

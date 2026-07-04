@@ -26,13 +26,15 @@ public sealed class ReceiptsController : ControllerBase
         [FromQuery] int? month = null,
         [FromQuery] int? year = null,
         [FromQuery] bool includeCancelled = false,
+        [FromQuery] int? driverUserId = null,
         CancellationToken cancellationToken = default)
     {
-        // Somente admins podem ver recibos cancelados
+        // Somente admins podem ver recibos cancelados e filtrar por motorista
         var showCancelled = IsAdmin && includeCancelled;
+        var filterDriver = IsAdmin ? driverUserId : null;
 
         if (IsAdmin)
-            return Ok(await _receiptService.GetAllAsync(page, pageSize, month, year, showCancelled, cancellationToken));
+            return Ok(await _receiptService.GetAllAsync(page, pageSize, month, year, showCancelled, filterDriver, cancellationToken));
 
         return Ok(await _receiptService.GetByUserIdAsync(UserId, page, pageSize, month, year, showCancelled, cancellationToken));
     }
@@ -80,13 +82,20 @@ public sealed class ReceiptsController : ControllerBase
     [HttpGet("{id:int}/pdf")]
     public async Task<IActionResult> Pdf(int id, CancellationToken cancellationToken)
     {
+        var receipt = IsAdmin
+            ? await _receiptService.GetByAnyIdAsync(id, cancellationToken)
+            : await _receiptService.GetByIdAsync(id, UserId, cancellationToken);
+
+        if (receipt is null) return NotFound();
+
         var pdf = IsAdmin
             ? await _receiptService.GeneratePdfByAnyIdAsync(id, cancellationToken)
             : await _receiptService.GeneratePdfAsync(id, UserId, cancellationToken);
 
-        return pdf is null
-            ? NotFound()
-            : File(pdf, "application/pdf", $"recibo-{id}.pdf");
+        if (pdf is null) return NotFound();
+
+        var number = receipt.Number.ToString().PadLeft(6, '0');
+        return File(pdf, "application/pdf", $"Coopertaxi-Jundiai-recibo-{number}.pdf");
     }
 
     private bool IsAdmin =>

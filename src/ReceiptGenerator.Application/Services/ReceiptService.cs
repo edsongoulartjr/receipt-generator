@@ -35,9 +35,9 @@ public sealed class ReceiptService : IReceiptService
 
     public async Task<PagedResponse<ReceiptResponse>> GetAllAsync(
         int page, int pageSize, int? month = null, int? year = null,
-        bool includeCancelled = false, CancellationToken cancellationToken = default)
+        bool includeCancelled = false, int? driverUserId = null, CancellationToken cancellationToken = default)
     {
-        var (items, total) = await _receipts.GetAllPagedAsync(page, pageSize, month, year, includeCancelled, cancellationToken).ConfigureAwait(false);
+        var (items, total) = await _receipts.GetAllPagedAsync(page, pageSize, month, year, includeCancelled, driverUserId, cancellationToken).ConfigureAwait(false);
         return ToPagedResponse(items, page, pageSize, total);
     }
 

@@ -45,10 +45,10 @@ export class ReportComponent implements OnInit {
 
   ngOnInit(): void {
     if (this.isAdmin) {
-      this.userService.getUsers()
+      this.userService.getDrivers()
         .pipe(takeUntilDestroyed(this.destroyRef))
         .subscribe({
-          next: (users) => { this.drivers = users.filter(u => u.role === 'Driver'); },
+          next: (drivers) => { this.drivers = drivers; },
           error: () => {}
         });
     }
@@ -88,18 +88,63 @@ export class ReportComponent implements OnInit {
     this.load();
   }
 
-  exportCsv(): void {
+  async exportExcel(): Promise<void> {
     if (!this.summary?.rows.length) return;
-    const header = 'Mês/Ano,Corridas,Média,Total';
-    const lines = this.summary.rows.map(r =>
-      `"${this.monthName(r.month)}/${r.year}",${r.count},${r.averageAmount.toFixed(2)},${r.totalAmount.toFixed(2)}`
-    );
-    const csv = [header, ...lines].join('\n');
-    const blob = new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8;' });
+
+    const { Workbook } = await import('exceljs');
+    const workbook = new Workbook();
+    const sheet = workbook.addWorksheet('Relatório Mensal');
+
+    sheet.columns = [
+      { key: 'period',  width: 18 },
+      { key: 'count',   width: 12 },
+      { key: 'average', width: 18 },
+      { key: 'total',   width: 18 },
+    ];
+
+    const headerRow = sheet.addRow(['Mês/Ano', 'Corridas', 'Média (R$)', 'Total (R$)']);
+    headerRow.eachCell(cell => {
+      cell.font = { bold: true, color: { argb: 'FFFFFFFF' } };
+      cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF5C4300' } };
+      cell.alignment = { horizontal: 'center' };
+      cell.border = { bottom: { style: 'thin', color: { argb: 'FFCCAA44' } } };
+    });
+
+    for (const r of this.summary.rows) {
+      const row = sheet.addRow([
+        `${this.monthName(r.month)} / ${r.year}`,
+        r.count,
+        r.averageAmount,
+        r.totalAmount,
+      ]);
+      row.getCell(3).numFmt = '"R$ "#,##0.00';
+      row.getCell(4).numFmt = '"R$ "#,##0.00';
+      row.getCell(2).alignment = { horizontal: 'center' };
+    }
+
+    const totalsRow = sheet.addRow([
+      'TOTAL',
+      this.summary.totalCount,
+      this.summary.averageAmount,
+      this.summary.totalAmount,
+    ]);
+    totalsRow.eachCell(cell => {
+      cell.font = { bold: true };
+      cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFFF8E8' } };
+      cell.border = { top: { style: 'medium', color: { argb: 'FFE5D9BC' } } };
+    });
+    totalsRow.getCell(3).numFmt = '"R$ "#,##0.00';
+    totalsRow.getCell(4).numFmt = '"R$ "#,##0.00';
+    totalsRow.getCell(2).alignment = { horizontal: 'center' };
+
+    const buffer = await workbook.xlsx.writeBuffer();
+    const blob = new Blob([buffer], {
+      type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+    });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `relatorio-mensal-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.download = `relatorio-mensal-${new Date().toISOString().slice(0, 10)}.xlsx`;
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }

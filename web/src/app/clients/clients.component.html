@@ -14,7 +14,7 @@
             <div class="form-group">
                 <label for="name">Nome</label>
                 <input type="text" id="name" [(ngModel)]="currentClient.name" name="name"
-                    maxlength="200" required autocomplete="name">
+                    maxlength="200" required autocomplete="off">
             </div>
 
             <!-- CEP -->
@@ -39,7 +39,7 @@
             <div class="form-group">
                 <label for="street">Logradouro</label>
                 <input type="text" id="street" [(ngModel)]="street" name="street"
-                    placeholder="Rua, Avenida, Travessa..." maxlength="300" required
+                    placeholder="Rua, Avenida, Travessa..." maxlength="300"
                     autocomplete="street-address">
             </div>
 

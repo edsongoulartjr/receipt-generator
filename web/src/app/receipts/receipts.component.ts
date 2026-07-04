@@ -63,6 +63,7 @@ export class ReceiptsComponent implements OnInit {
 
   filterMonth: number | undefined = undefined;
   filterYear: number | undefined = undefined;
+  filterDriverId: number | undefined = undefined;
   readonly months = [
     { value: 1, label: 'Janeiro' }, { value: 2, label: 'Fevereiro' },
     { value: 3, label: 'Março' }, { value: 4, label: 'Abril' },
@@ -131,7 +132,7 @@ export class ReceiptsComponent implements OnInit {
   loadReceipts(): void {
     this.isLoadingPage = true;
     this.pageError = '';
-    this.receiptService.getReceipts(this.currentPage, this.pageSize, this.filterMonth, this.filterYear)
+    this.receiptService.getReceipts(this.currentPage, this.pageSize, this.filterMonth, this.filterYear, this.filterDriverId)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (data: PagedResponse<Receipt>) => {
@@ -155,6 +156,7 @@ export class ReceiptsComponent implements OnInit {
   clearFilter(): void {
     this.filterMonth = undefined;
     this.filterYear = undefined;
+    this.filterDriverId = undefined;
     this.currentPage = 1;
     this.loadReceipts();
   }
@@ -342,7 +344,7 @@ export class ReceiptsComponent implements OnInit {
     try {
       const blob = await firstValueFrom(this.receiptService.generateReceiptPdf(receipt.id));
       const receiptNumber = (receipt.number ?? receipt.id ?? 0).toString().padStart(6, '0');
-      const fileName = `recibo-${receiptNumber}.pdf`;
+      const fileName = `Coopertaxi-Jundiai-recibo-${receiptNumber}.pdf`;
       const amountFormatted = ReceiptsComponent.currencyFormatter.format(receipt.amount);
       const title = `Recibo Nº ${receiptNumber}`;
       const text = `Recibo Nº ${receiptNumber} — ${receipt.client?.name ?? 'cliente'} — ${amountFormatted} — Coopertáxi Jundiaí.`;

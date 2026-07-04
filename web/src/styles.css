@@ -317,3 +317,36 @@ button[type="submit"]:hover {
     font-size: 0.94rem;
   }
 }
+
+@media print {
+  /* Forçar layout A4 retrato com margens seguras */
+  @page {
+    size: A4 portrait;
+    margin: 12mm;
+  }
+
+  /* Zerar espaçamentos do layout que estouram a página A4 */
+  body {
+    margin: 0;
+    padding: 0;
+    background: #fff;
+  }
+
+  .app-shell {
+    min-height: 0 !important;
+    padding-bottom: 0 !important;
+  }
+
+  /* Ocultar navbar e elementos de navegação */
+  nav,
+  .navbar,
+  app-navigation {
+    display: none !important;
+  }
+
+  .container {
+    width: 100%;
+    margin: 0;
+    padding: 0;
+  }
+}

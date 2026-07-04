@@ -36,10 +36,11 @@ public sealed class ReceiptRepository : IReceiptRepository
 
     public async Task<(IReadOnlyList<Receipt> Items, int TotalCount)> GetAllPagedAsync(
         int page, int pageSize, int? month = null, int? year = null,
-        bool includeCancelled = false, CancellationToken cancellationToken = default)
+        bool includeCancelled = false, int? driverUserId = null, CancellationToken cancellationToken = default)
     {
         var query = BaseQuery().AsNoTracking();
 
+        if (driverUserId.HasValue) query = query.Where(x => x.UserId == driverUserId.Value);
         query = ApplyFilters(query, month, year, includeCancelled);
         query = query.OrderByDescending(x => x.Date);
 

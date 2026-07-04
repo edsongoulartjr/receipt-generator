@@ -59,10 +59,11 @@ export class ReceiptService {
 
   constructor(private http: HttpClient) { }
 
-  getReceipts(page: number = 1, pageSize: number = 20, month?: number, year?: number): Observable<PagedResponse<Receipt>> {
+  getReceipts(page: number = 1, pageSize: number = 20, month?: number, year?: number, driverUserId?: number): Observable<PagedResponse<Receipt>> {
     let params = new HttpParams().set('page', page).set('pageSize', pageSize);
     if (month !== undefined) params = params.set('month', month);
     if (year !== undefined) params = params.set('year', year);
+    if (driverUserId !== undefined) params = params.set('driverUserId', driverUserId);
     return this.http.get<PagedResponse<Receipt>>(this.apiUrl, { params });
   }
 

@@ -97,11 +97,12 @@ export class ClientsComponent implements OnInit {
         next: (result) => {
           if (result.erro) { this.cepStatus = 'not-found'; return; }
           this.cepStatus = 'idle';
-          this.street = result.logradouro || '';
-          this.complement = result.complemento || '';
-          this.neighborhood = result.bairro || '';
-          this.city = result.localidade || '';
-          this.state = result.uf || '';
+          // Preenche apenas campos que o usuário ainda não preencheu manualmente.
+          // Número e complemento nunca são tocados — são dados do usuário, não do endereço base.
+          if (!this.street.trim()) this.street = result.logradouro || '';
+          if (!this.neighborhood.trim()) this.neighborhood = result.bairro || '';
+          if (!this.city.trim()) this.city = result.localidade || '';
+          if (!this.state.trim()) this.state = result.uf || '';
         },
         error: () => { this.cepStatus = 'error'; }
       });
@@ -121,11 +122,6 @@ export class ClientsComponent implements OnInit {
     this.currentClient.neighborhood = this.neighborhood.trim() || undefined;
     this.currentClient.city = this.city.trim() || undefined;
     this.currentClient.state = this.state.trim() || undefined;
-
-    if (!this.street.trim()) {
-      this.formError = 'Informe pelo menos o logradouro do cliente.';
-      return;
-    }
 
     this.isSaving = true;
 

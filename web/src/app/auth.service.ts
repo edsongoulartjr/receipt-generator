@@ -56,6 +56,35 @@ export class AuthService {
     );
   }
 
+  // Verifica se o access token está expirado (ou ausente) com margem de 30s
+  isAccessTokenExpired(): boolean {
+    const payload = this.decodeJwtPayload();
+    if (!payload) return true;
+    const exp = payload['exp'] as number | undefined;
+    if (!exp) return true;
+    return (Date.now() / 1000) > (exp - 30);
+  }
+
+  // Chamado no boot: renova o token proativamente se expirado, tolerando cold-start
+  tryProactiveRefresh(): Observable<unknown> {
+    if (!this.getRefreshToken() || !this.isAccessTokenExpired()) {
+      return of(null);
+    }
+    return this.doRefresh().pipe(
+      catchError((err) => {
+        // Backend hibernado (status 0) → acordar e tentar mais uma vez
+        if (err instanceof HttpErrorResponse && err.status === 0) {
+          return this.wakeApi().pipe(
+            delay(1000),
+            switchMap(() => this.doRefresh()),
+            catchError(() => of(null))
+          );
+        }
+        return of(null);
+      })
+    );
+  }
+
   logout(): void {
     // Revoga o token no servidor (fire-and-forget)
     this.http.post(`${this.apiUrl}/logout`, {}).subscribe({ error: () => {} });
