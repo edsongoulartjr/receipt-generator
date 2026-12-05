@@ -1,0 +1,42 @@
+# Evita que o projeto Supabase (plano free) seja pausado por inatividade.
+# O Supabase pausa projetos free após ~7 dias sem atividade no banco;
+# este workflow executa uma consulta real a cada 3 dias.
+#
+# Secrets necessários (Settings > Secrets and variables > Actions):
+#   SUPABASE_DB_URL  - URI do Postgres (Session Pooler), ex.:
+#                      postgresql://postgres.SEU_ID:SENHA@aws-1-sa-east-1.pooler.supabase.com:5432/postgres?sslmode=require
+#   API_URL          - (opcional) URL base da API no Render, ex.: https://sua-api.onrender.com
+
+name: Supabase keep-alive
+
+on:
+  schedule:
+    - cron: "0 9 */3 * *" # a cada 3 dias, 09:00 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      API_URL: ${{ secrets.API_URL }}
+    steps:
+      - name: Consultar o banco
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          if [ -z "$SUPABASE_DB_URL" ]; then
+            echo "::error::Secret SUPABASE_DB_URL não configurado."
+            exit 1
+          fi
+          psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -tA \
+            -c 'SELECT now(), (SELECT count(*) FROM "Users") AS users;'
+
+      - name: Acordar a API (opcional)
+        if: ${{ env.API_URL != '' }}
+        run: |
+          curl -fsS --retry 3 --retry-delay 20 --max-time 90 "$API_URL/health/ready" || \
+            echo "::warning::API não respondeu em /health/ready"
