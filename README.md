@@ -439,6 +439,7 @@ Fontes embutidas no assembly (sem dependência do sistema operacional):
 | `Users` | `Id`, `Username` (único), `PasswordHash`, `FullName`, `Role`, `IsActive`, `Phone`, `Email`, `UpdatedAt`, `RefreshTokenHash`, `RefreshTokenExpiry` |
 | `Clients` | `Id`, `Name`, `Address`, `TaxId`, `ZipCode`, `Street`, `Number`, `Complement`, `Neighborhood`, `City`, `State`, `UserId` (FK → Users CASCADE) |
 | `Receipts` | `Id`, `Number`, `Date`, `Description`, `Amount`, `StartTime`, `EndTime`, `ServiceDates`, `IssuerName`, `IssuerPhone`, `IssuerEmail`, `DriverName`, `CancelledAt`, `CancelReason`, `ClientId` (FK RESTRICT), `UserId` (FK RESTRICT) |
+| `keepalive` | `id`, `pinged_at`, `ping_count` — fora do EF, criada pelo workflow de keep-alive (ver [Manter os planos gratuitos ativos](#manter-os-planos-gratuitos-ativos)) |
 
 ### Índices notáveis
 
@@ -564,7 +565,7 @@ O arquivo `render.yaml` define a API como Web Service Docker.
 
 O segredo JWT é gerado automaticamente pelo Render. O bootstrap de admin permanece desabilitado (`BootstrapAdmin__Enabled=false`).
 
-> O plano gratuito pode suspender a API após inatividade. Para uso diário, use `plan: starter` no `render.yaml`.
+> O plano gratuito suspende a API após 15 minutos sem requisições, e o Supabase gratuito pausa o projeto com pouca atividade em 7 dias. Veja [Manter os planos gratuitos ativos](#manter-os-planos-gratuitos-ativos). Para uso diário sem essas limitações, use `plan: starter` no `render.yaml`.
 
 Para apontar para o Supabase em desenvolvimento local:
 
@@ -595,6 +596,40 @@ dotnet user-secrets set "ConnectionStrings:DefaultConnection" \
 5. Após o primeiro deploy, atualize `Cors__AllowedOrigins` no Render com a URL `workers.dev` fornecida pela Cloudflare
 
 O arquivo `web/wrangler.jsonc` configura o Static Assets do Angular e o fallback de SPA.
+
+### Manter os planos gratuitos ativos
+
+Nos planos gratuitos, o Render coloca a API para dormir após 15 minutos sem requisições (a próxima chamada espera 30–60 s) e o Supabase pausa o projeto quando há pouca atividade no banco em 7 dias (é preciso entrar no painel e clicar em **Resume project**). Duas rotinas evitam isso:
+
+| Rotina | Frequência | O que faz |
+|---|---|---|
+| UptimeRobot | a cada 5 min | Chama `GET /health/ready`: mantém a API acordada e, como o health check consulta o banco, gera atividade no Supabase. Envia alerta por e-mail se a API ou o banco caírem. |
+| GitHub Actions (`.github/workflows/supabase-keepalive.yml`) | 2x por dia (03:17 e 15:17 UTC) | Conecta direto no Postgres, faz upsert na tabela `keepalive` e lê `Users`. É a reserva para o Supabase, independente da API. |
+
+**UptimeRobot** (conta gratuita):
+
+1. Crie um monitor **HTTP(s)** com a URL `https://sua-api.onrender.com/health/ready`.
+2. Intervalo de **5 minutos** (o mínimo do plano gratuito).
+3. Deixe o alerta por e-mail ligado.
+
+**Workflow do GitHub Actions**:
+
+1. Em *Settings → Secrets and variables → Actions*, crie o secret `SUPABASE_DB_URL` com a URI do Session Pooler:
+   ```
+   postgresql://postgres.SEU_ID:SUA_SENHA@aws-1-sa-east-1.pooler.supabase.com:5432/postgres?sslmode=require
+   ```
+   Caracteres especiais na senha (`@`, `#`, `/`, `:`, `%`) precisam ser codificados para URL (ex.: `@` → `%40`).
+2. Rode uma vez em *Actions → Supabase keep-alive → Run workflow* e confira se o passo "Consultar o banco" fica verde.
+3. Opcional: o secret `API_URL` (ex.: `https://sua-api.onrender.com`) faz o workflow também chamar `/health/ready`. Com o UptimeRobot configurado, não é necessário.
+
+A tabela `keepalive` é criada pelo próprio workflow na primeira execução (uma linha com `pinged_at` e `ping_count`, com RLS habilitado). Ela fica fora do modelo do Entity Framework e não é afetada pelas migrations.
+
+**Cuidados:**
+
+- As 750 horas grátis por mês do Render valem para a conta inteira. A API sempre acordada usa ~744 h, então não sobra espaço para manter outro serviço gratuito do Render acordado da mesma forma.
+- O GitHub desativa workflows agendados após 60 dias sem commits no repositório (avisa por e-mail antes). Para reativar, use a aba *Actions*.
+- Se a senha do banco mudar, atualize `ConnectionStrings__DefaultConnection` no Render **e** o secret `SUPABASE_DB_URL` no GitHub.
+- Se o workflow falhar com `tenant/user ... not found`, o projeto está pausado ou ainda restaurando no Supabase: retome no painel, espere o status *Healthy* e rode de novo.
 
 ---
 
