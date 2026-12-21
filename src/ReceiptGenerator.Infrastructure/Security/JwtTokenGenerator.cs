@@ -1,7 +1,5 @@
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
-using System.Text;
-using Microsoft.Extensions.Configuration;
 using Microsoft.IdentityModel.Tokens;
 using ReceiptGenerator.Application.Abstractions;
 using ReceiptGenerator.Domain.Entities;
@@ -10,21 +8,15 @@ namespace ReceiptGenerator.Infrastructure.Security;
 
 public sealed class JwtTokenGenerator : ITokenGenerator
 {
-    private readonly IConfiguration _configuration;
+    private readonly JwtSettings _settings;
 
-    public JwtTokenGenerator(IConfiguration configuration)
+    public JwtTokenGenerator(JwtSettings settings)
     {
-        _configuration = configuration;
+        _settings = settings;
     }
 
     public string Generate(User user)
     {
-        var secret = _configuration["JwtSettings:Secret"]
-            ?? throw new InvalidOperationException("JWT secret is not configured.");
-        var key = Encoding.UTF8.GetBytes(secret);
-
-        var expiryMinutes = int.TryParse(_configuration["JwtSettings:AccessTokenExpiryMinutes"], out var m) && m > 0 ? m : 15;
-
         var descriptor = new SecurityTokenDescriptor
         {
             Subject = new ClaimsIdentity(new[]
@@ -34,8 +26,10 @@ public sealed class JwtTokenGenerator : ITokenGenerator
                 new Claim(ClaimTypes.Role, user.Role),
                 new Claim("fullName", user.FullName ?? string.Empty)
             }),
-            Expires = DateTime.UtcNow.AddMinutes(expiryMinutes),
-            SigningCredentials = new SigningCredentials(new SymmetricSecurityKey(key), SecurityAlgorithms.HmacSha256Signature)
+            Issuer = _settings.Issuer,
+            Audience = _settings.Audience,
+            Expires = DateTime.UtcNow.AddMinutes(_settings.AccessTokenExpiryMinutes),
+            SigningCredentials = new SigningCredentials(_settings.SigningKey, SecurityAlgorithms.HmacSha256)
         };
 
         var handler = new JwtSecurityTokenHandler();
