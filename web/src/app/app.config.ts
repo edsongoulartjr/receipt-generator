@@ -7,9 +7,11 @@ import { firstValueFrom } from 'rxjs';
 import { routes } from './app.routes';
 import { authInterceptor } from './auth.interceptor';
 import { AuthService } from './auth.service';
+import { localeProviders } from './locale';
 
 export const appConfig: ApplicationConfig = {
   providers: [
+    ...localeProviders,
     provideRouter(routes),
     provideHttpClient(withInterceptors([authInterceptor])),
     {
