@@ -237,4 +237,29 @@ public sealed class ClientTests
         client.City.Should().BeNull();
         client.State.Should().BeNull();
     }
+
+    [Theory(DisplayName = "ZipCode is normalized to the 00000-000 format")]
+    [InlineData("13201010", "13201-010")]
+    [InlineData("13201-010", "13201-010")]
+    [InlineData(" 13201010 ", "13201-010")]
+    public void Constructor_NormalizesZipCode(string input, string expected)
+    {
+        new Client("Empresa", "", "", 1, zipCode: input).ZipCode.Should().Be(expected);
+    }
+
+    [Fact(DisplayName = "Update normalizes ZipCode to the 00000-000 format")]
+    public void Update_NormalizesZipCode()
+    {
+        var client = new Client("Empresa", "", "", 1);
+
+        client.Update("Empresa", "", "", zipCode: "01001000");
+
+        client.ZipCode.Should().Be("01001-000");
+    }
+
+    [Fact(DisplayName = "ZipCode in an unknown format is kept as typed (validated at the API boundary)")]
+    public void Constructor_KeepsUnknownZipCodeFormat()
+    {
+        new Client("Empresa", "", "", 1, zipCode: "abc").ZipCode.Should().Be("abc");
+    }
 }
