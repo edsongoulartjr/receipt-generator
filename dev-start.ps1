@@ -32,7 +32,7 @@ function Assert-Command([string]$cmd, [string]$hint) {
 # Verificar prerequisitos
 # ---------------------------------------------------------------------------
 Write-Step "Verificando prerequisitos..."
-Assert-Command "dotnet" "Instale o .NET SDK 9: https://dotnet.microsoft.com/download"
+Assert-Command "dotnet" "Instale o .NET SDK 10: https://dotnet.microsoft.com/download"
 Assert-Command "node"   "Instale o Node.js >= 22: https://nodejs.org"
 Assert-Command "npm"    "npm deve vir com o Node.js"
 

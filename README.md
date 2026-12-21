@@ -57,7 +57,7 @@ Dependências fluem sempre de fora para dentro: `Api → Application → Domain`
 ### Backend
 | Componente | Tecnologia |
 |---|---|
-| Runtime | .NET 9 / ASP.NET Core 9 |
+| Runtime | .NET 10 (LTS) / ASP.NET Core 10 |
 | ORM | Entity Framework Core 8 (Npgsql) |
 | Banco de dados | PostgreSQL 16 |
 | Autenticação | JWT Bearer (System.IdentityModel.Tokens.Jwt) |
@@ -78,7 +78,7 @@ Dependências fluem sempre de fora para dentro: `Api → Application → Domain`
 
 ## Requisitos
 
-- [.NET 9 SDK](https://dotnet.microsoft.com/download)
+- [.NET 10 SDK](https://dotnet.microsoft.com/download)
 - [Node.js 22+](https://nodejs.org/)
 - [PostgreSQL 16+](https://www.postgresql.org/) (ou Docker)
 - [dotnet-ef](https://learn.microsoft.com/ef/core/cli/dotnet): `dotnet tool install --global dotnet-ef`
