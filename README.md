@@ -136,7 +136,6 @@ ReceiptGenerator/
     "DefaultConnection": "Host=localhost;Port=5432;Database=receipt_generator;Username=postgres;Password=postgres"
   },
   "JwtSettings": {
-    "Secret": "change-this-development-secret-with-at-least-32-characters",
     "AccessTokenExpiryMinutes": 60
   },
   "BootstrapAdmin": {
@@ -180,7 +179,9 @@ Em produção, todas as configurações sensíveis são passadas como variáveis
 | Variável | Descrição |
 |---|---|
 | `ConnectionStrings__DefaultConnection` | Connection string do PostgreSQL |
-| `JwtSettings__Secret` | Segredo HMAC-SHA256 para assinar JWTs (mínimo 32 caracteres) |
+| `JwtSettings__Secret` | Segredo HMAC-SHA256 para assinar JWTs (mínimo 32 bytes). **Obrigatório**: sem ele a API não sobe. Em desenvolvimento vem de `appsettings.Development.json` |
+| `JwtSettings__Issuer` | (opcional) Emissor do token. Padrão: `receipt-generator-api` |
+| `JwtSettings__Audience` | (opcional) Público do token. Padrão: `receipt-generator-web` |
 | `Cors__AllowedOrigins` | URLs do frontend separadas por vírgula (sem barra no final) |
 | `Cooperative__Name` | Nome da cooperativa exibido no PDF |
 | `Cooperative__LegalName` | Razão social |
@@ -459,6 +460,8 @@ Fontes embutidas no assembly (sem dependência do sistema operacional):
 | `AddUserFullName` | `FullName` (varchar 200) em Users |
 | `AddUserContactAndReceiptCancellation` | `Phone`, `Email`, `UpdatedAt` em Users; `CancelledAt`, `CancelReason` em Receipts |
 | `AddClientAddressFields` | `ZipCode`, `Street`, `Number`, `Complement`, `Neighborhood`, `City`, `State` (nullable) em Clients |
+
+Os comandos `dotnet ef` sobem o host da API, que exige `JwtSettings:Secret`. Rode-os com `ASPNETCORE_ENVIRONMENT=Development` (no PowerShell: `$env:ASPNETCORE_ENVIRONMENT = "Development"`) para usar o `appsettings.Development.json`.
 
 Para aplicar todas as migrations pendentes:
 

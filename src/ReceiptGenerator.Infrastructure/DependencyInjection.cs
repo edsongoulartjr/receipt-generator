@@ -26,6 +26,9 @@ public static class DependencyInjection
             options.City = section["City"] ?? string.Empty;
         });
 
+        // Falha na inicialização se o secret estiver ausente ou curto demais
+        services.AddSingleton(JwtSettings.FromConfiguration(configuration));
+
         services.AddDbContext<ApplicationDbContext>(options =>
             options.UseNpgsql(configuration.GetConnectionString("DefaultConnection")));
 

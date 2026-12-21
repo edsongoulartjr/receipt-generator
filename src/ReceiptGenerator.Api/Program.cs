@@ -1,15 +1,13 @@
 using System.Globalization;
-using System.Security.Claims;
-using System.Text;
 using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.AspNetCore.RateLimiting;
-using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
 using ReceiptGenerator.Api.Health;
 using ReceiptGenerator.Application;
 using ReceiptGenerator.Infrastructure;
+using ReceiptGenerator.Infrastructure.Security;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -110,24 +108,17 @@ builder.Services.AddCors(options =>
     });
 });
 
-var jwtSecret = builder.Configuration["JwtSettings:Secret"]
-    ?? throw new InvalidOperationException("JwtSettings:Secret is not configured.");
+// Mesma configuração usada na emissão (JwtTokenGenerator): issuer, audience,
+// algoritmo HS256 fixo, expiração obrigatória e tolerância de relógio de 30 s.
+var jwtSettings = JwtSettings.FromConfiguration(builder.Configuration);
 
 builder.Services
     .AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     .AddJwtBearer(options =>
     {
-        options.RequireHttpsMetadata = false;
-        options.SaveToken = true;
-        options.TokenValidationParameters = new TokenValidationParameters
-        {
-            ValidateIssuerSigningKey = true,
-            IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtSecret)),
-            ValidateIssuer = false,
-            ValidateAudience = false,
-            NameClaimType = ClaimTypes.Name,
-            RoleClaimType = ClaimTypes.Role
-        };
+        options.RequireHttpsMetadata = !builder.Environment.IsDevelopment();
+        options.SaveToken = false; // o token não é lido de HttpContext em nenhum ponto
+        options.TokenValidationParameters = jwtSettings.CreateValidationParameters();
     });
 
 builder.Services.AddAuthorization();
