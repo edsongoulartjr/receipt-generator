@@ -6,6 +6,7 @@ using QuestPDF.Helpers;
 using QuestPDF.Infrastructure;
 using ReceiptGenerator.Application.Abstractions;
 using ReceiptGenerator.Domain.Entities;
+using ReceiptGenerator.Domain.Time;
 namespace ReceiptGenerator.Infrastructure.Pdf;
 
 public sealed class QuestReceiptPdfGenerator : IReceiptPdfGenerator
@@ -55,7 +56,8 @@ public sealed class QuestReceiptPdfGenerator : IReceiptPdfGenerator
 
     public byte[] Generate(Receipt receipt)
     {
-        var issuedAt = receipt.Date.ToLocalTime();
+        // Data de emissão no calendário de Brasília (o servidor roda em UTC)
+        var issuedAt = BrazilTime.FromUtc(receipt.Date);
         var amountText = AmountToWords(receipt.Amount);
 
         var document = Document.Create(container =>
@@ -266,8 +268,9 @@ public sealed class QuestReceiptPdfGenerator : IReceiptPdfGenerator
 
     private static string? FormatServiceTime(Receipt receipt)
     {
-        var start = receipt.StartTime?.ToLocalTime().ToString("HH:mm", Brazil);
-        var end = receipt.EndTime?.ToLocalTime().ToString("HH:mm", Brazil);
+        // Hora de relógio gravada sem fuso: exibir como veio, sem conversão
+        var start = receipt.StartTime is { } s ? BrazilTime.FormatWallClock(s) : null;
+        var end = receipt.EndTime is { } e ? BrazilTime.FormatWallClock(e) : null;
 
         return (start, end) switch
         {

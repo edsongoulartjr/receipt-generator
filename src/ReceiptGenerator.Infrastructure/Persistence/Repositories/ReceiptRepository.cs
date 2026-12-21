@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using ReceiptGenerator.Domain.Entities;
 using ReceiptGenerator.Domain.Repositories;
+using ReceiptGenerator.Domain.Time;
 
 namespace ReceiptGenerator.Infrastructure.Persistence.Repositories;
 
@@ -58,8 +59,29 @@ public sealed class ReceiptRepository : IReceiptRepository
         IQueryable<Receipt> query, int? month, int? year, bool includeCancelled)
     {
         if (!includeCancelled) query = query.Where(x => x.CancelledAt == null);
-        if (year.HasValue) query = query.Where(x => x.Date.Year == year.Value);
-        if (month.HasValue) query = query.Where(x => x.Date.Month == month.Value);
+        return ApplyPeriod(query, year, month);
+    }
+
+    /// <summary>
+    /// Filtra pelo mês/ano do calendário de Brasília (Date é gravado em UTC).
+    /// Com ano, usa intervalo em UTC (aproveita o índice UserId+Date); só com mês, converte no SQL.
+    /// </summary>
+    private static IQueryable<Receipt> ApplyPeriod(IQueryable<Receipt> query, int? year, int? month)
+    {
+        if (year.HasValue)
+        {
+            var (start, end) = month.HasValue
+                ? BrazilTime.MonthRangeUtc(year.Value, month.Value)
+                : BrazilTime.YearRangeUtc(year.Value);
+            return query.Where(x => x.Date >= start && x.Date < end);
+        }
+
+        if (month.HasValue)
+        {
+            return query.Where(x =>
+                TimeZoneInfo.ConvertTimeBySystemTimeZoneId(x.Date, BrazilTime.TimeZoneId).Month == month.Value);
+        }
+
         return query;
     }
 
@@ -78,8 +100,7 @@ public sealed class ReceiptRepository : IReceiptRepository
     {
         var query = _context.Receipts.AsQueryable();
         if (userId.HasValue) query = query.Where(x => x.UserId == userId.Value);
-        if (year.HasValue) query = query.Where(x => x.Date.Year == year.Value);
-        if (month.HasValue) query = query.Where(x => x.Date.Month == month.Value);
+        query = ApplyPeriod(query, year, month);
         return await QueryMonthlySummary(query, cancellationToken).ConfigureAwait(false);
     }
 
@@ -88,8 +109,14 @@ public sealed class ReceiptRepository : IReceiptRepository
     {
         // EF Core não traduz construtores posicionais de record diretamente no Select após GroupBy.
         // Projeta para tipo anônimo no SQL (suportado) e materializa em memória.
+        // Agrupa pelo mês de Brasília: AT TIME ZONE 'America/Sao_Paulo' no SQL
         var rows = await source
-            .GroupBy(x => new { x.Date.Year, x.Date.Month })
+            .Select(x => new
+            {
+                Local = TimeZoneInfo.ConvertTimeBySystemTimeZoneId(x.Date, BrazilTime.TimeZoneId),
+                x.Amount
+            })
+            .GroupBy(x => new { x.Local.Year, x.Local.Month })
             .Select(g => new
             {
                 g.Key.Year,
