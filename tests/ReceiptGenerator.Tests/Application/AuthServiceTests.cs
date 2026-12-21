@@ -19,6 +19,7 @@ public sealed class AuthServiceTests
     public AuthServiceTests()
     {
         _refreshTokenGenerator.Generate().Returns("opaque-refresh-token");
+        _tokenGenerator.AccessTokenLifetime.Returns(TimeSpan.FromMinutes(60));
         _refreshTokenGenerator.Hash(Arg.Any<string>()).Returns("hashed-refresh-token");
         _sut = new AuthService(_users, _hasher, _tokenGenerator, _refreshTokenGenerator);
     }
@@ -188,5 +189,34 @@ public sealed class AuthServiceTests
         var user = new User("taxista01", "hashed-password", UserRole.Driver);
         if (!isActive) user.Deactivate();
         return user;
+    }
+
+    [Fact(DisplayName = "Login reports ExpiresIn from the token generator lifetime, not a constant")]
+    public async Task LoginAsync_ExpiresIn_FollowsTokenGeneratorLifetime()
+    {
+        var user = CreateUser(isActive: true);
+        _users.GetByUsernameAsync(user.Username, Arg.Any<CancellationToken>()).Returns(user);
+        _hasher.Verify("correct", user.PasswordHash).Returns(true);
+        _tokenGenerator.Generate(user).Returns("jwt-token");
+        _tokenGenerator.AccessTokenLifetime.Returns(TimeSpan.FromMinutes(15));
+
+        var result = await _sut.LoginAsync(new LoginRequest(user.Username, "correct"));
+
+        result!.ExpiresIn.Should().Be(900);
+    }
+
+    [Fact(DisplayName = "Refresh reports ExpiresIn from the token generator lifetime")]
+    public async Task RefreshAsync_ExpiresIn_FollowsTokenGeneratorLifetime()
+    {
+        var user = CreateUser(isActive: true);
+        user.SetRefreshToken("hashed-refresh-token", DateTime.UtcNow.AddDays(1));
+        _refreshTokenGenerator.Hash("my-token").Returns("hashed-refresh-token");
+        _users.GetByRefreshTokenHashAsync("hashed-refresh-token", Arg.Any<CancellationToken>()).Returns(user);
+        _tokenGenerator.Generate(user).Returns("new-jwt-token");
+        _tokenGenerator.AccessTokenLifetime.Returns(TimeSpan.FromMinutes(120));
+
+        var result = await _sut.RefreshAsync(new RefreshRequest("my-token"));
+
+        result!.ExpiresIn.Should().Be(7200);
     }
 }

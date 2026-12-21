@@ -15,6 +15,8 @@ public sealed class JwtTokenGenerator : ITokenGenerator
         _settings = settings;
     }
 
+    public TimeSpan AccessTokenLifetime => TimeSpan.FromMinutes(_settings.AccessTokenExpiryMinutes);
+
     public string Generate(User user)
     {
         var descriptor = new SecurityTokenDescriptor
@@ -28,7 +30,7 @@ public sealed class JwtTokenGenerator : ITokenGenerator
             }),
             Issuer = _settings.Issuer,
             Audience = _settings.Audience,
-            Expires = DateTime.UtcNow.AddMinutes(_settings.AccessTokenExpiryMinutes),
+            Expires = DateTime.UtcNow.Add(AccessTokenLifetime),
             SigningCredentials = new SigningCredentials(_settings.SigningKey, SecurityAlgorithms.HmacSha256)
         };
 
