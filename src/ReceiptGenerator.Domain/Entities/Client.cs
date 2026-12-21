@@ -20,7 +20,7 @@ public sealed class Client
         ChangeAddress(address);
         ChangeTaxId(taxId);
         UserId = userId > 0 ? userId : throw new ArgumentOutOfRangeException(nameof(userId));
-        ZipCode = Trim(zipCode);
+        ZipCode = NormalizeZipCode(zipCode);
         Street = Trim(street);
         Number = Trim(number);
         Complement = Trim(complement);
@@ -50,7 +50,7 @@ public sealed class Client
         Rename(name);
         ChangeAddress(address);
         ChangeTaxId(taxId);
-        ZipCode = Trim(zipCode);
+        ZipCode = NormalizeZipCode(zipCode);
         Street = Trim(street);
         Number = Trim(number);
         Complement = Trim(complement);
@@ -65,6 +65,18 @@ public sealed class Client
 
     private static string? Trim(string? value) =>
         string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+
+    // CEP com 8 dígitos (com ou sem hífen) é gravado sempre como 00000-000.
+    // Outros formatos são barrados na API e ficam como vieram.
+    private static string? NormalizeZipCode(string? value)
+    {
+        var trimmed = Trim(value);
+        if (trimmed is null) return null;
+        var digits = trimmed.Replace("-", string.Empty);
+        return digits.Length == 8 && digits.All(char.IsAsciiDigit)
+            ? $"{digits[..5]}-{digits[5..]}"
+            : trimmed;
+    }
 
     private static string Required(string value, string fieldName, int maxLength)
     {
