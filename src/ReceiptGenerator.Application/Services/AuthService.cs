@@ -9,7 +9,6 @@ namespace ReceiptGenerator.Application.Services;
 public sealed class AuthService : IAuthService
 {
     private const int RefreshTokenExpiryDays = 180;
-    private const int AccessTokenExpirySeconds = 3600; // 60 min — deve coincidir com JwtSettings:AccessTokenExpiryMinutes
 
     private readonly IUserRepository _users;
     private readonly IPasswordHasher _passwordHasher;
@@ -75,9 +74,10 @@ public sealed class AuthService : IAuthService
         user.SetRefreshToken(refreshTokenHash, expiry);
         await _users.UpdateAsync(user, cancellationToken).ConfigureAwait(false);
 
+        // ExpiresIn vem do próprio gerador, então sempre bate com o exp do token
         return new AuthResponse(
             _tokenGenerator.Generate(user),
             refreshToken,
-            AccessTokenExpirySeconds);
+            (int)_tokenGenerator.AccessTokenLifetime.TotalSeconds);
     }
 }

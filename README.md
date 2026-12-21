@@ -235,7 +235,7 @@ dotnet user-secrets set "BootstrapAdmin:Enabled" "false" --project src/ReceiptGe
 
 ```
 1. POST /api/auth/login  →  { accessToken, refreshToken, expiresIn: 3600 }
-   - accessToken: JWT válido por 60 minutos
+   - accessToken: JWT válido por 60 minutos (`JwtSettings:AccessTokenExpiryMinutes`; `expiresIn` segue o mesmo valor)
    - refreshToken: token opaco válido por 180 dias, armazenado como hash no banco
 
 2. Todas as requisições autenticadas enviam:
@@ -353,7 +353,7 @@ Disponível para **todos os perfis** (motoristas veem apenas os próprios dados)
 
 | Método | Rota | Descrição |
 |---|---|---|
-| POST | `/api/auth/login` | Login; retorna `accessToken`, `refreshToken` e `expiresIn` (3600s). Rate limit: 5 req/min por IP |
+| POST | `/api/auth/login` | Login; retorna `accessToken`, `refreshToken` e `expiresIn` (em segundos, derivado de `JwtSettings:AccessTokenExpiryMinutes`; 3600 por padrão). Rate limit: 5 req/min por IP |
 | POST | `/api/auth/refresh` | Renova o par de tokens usando o refresh token. Rate limit: 30 req/min por IP |
 | POST | `/api/auth/logout` | Revoga o refresh token no servidor; requer autenticação |
 

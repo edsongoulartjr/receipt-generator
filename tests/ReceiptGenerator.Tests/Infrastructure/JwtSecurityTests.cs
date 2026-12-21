@@ -203,4 +203,24 @@ public sealed class JwtSecurityTests
 
         result.IsValid.Should().BeFalse();
     }
+
+    [Theory(DisplayName = "AccessTokenLifetime segue a configuração e bate com o exp do token")]
+    [InlineData("15", 15)]
+    [InlineData("60", 60)]
+    [InlineData(null, JwtSettings.DefaultAccessTokenExpiryMinutes)]
+    [InlineData("0", JwtSettings.DefaultAccessTokenExpiryMinutes)]
+    public void AccessTokenLifetime_MatchesConfigurationAndToken(string? configured, int expectedMinutes)
+    {
+        var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["JwtSettings:Secret"] = Secret,
+            ["JwtSettings:AccessTokenExpiryMinutes"] = configured
+        }).Build();
+        var generator = new JwtTokenGenerator(JwtSettings.FromConfiguration(config));
+
+        generator.AccessTokenLifetime.Should().Be(TimeSpan.FromMinutes(expectedMinutes));
+
+        var jwt = new JwtSecurityTokenHandler().ReadJwtToken(generator.Generate(CreateUser()));
+        jwt.ValidTo.Should().BeCloseTo(DateTime.UtcNow.Add(generator.AccessTokenLifetime), TimeSpan.FromSeconds(30));
+    }
 }
