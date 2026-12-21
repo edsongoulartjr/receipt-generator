@@ -7,6 +7,9 @@ import { CepService } from '../cep.service';
 import { formatCpfCnpj } from '../utils/tax-id.utils';
 
 type CepStatus = 'idle' | 'loading' | 'not-found' | 'error';
+type CepField = 'street' | 'neighborhood' | 'city' | 'state';
+const CEP_FIELDS: readonly CepField[] = ['street', 'neighborhood', 'city', 'state'];
+const EMPTY_AUTOFILL: Record<CepField, string> = { street: '', neighborhood: '', city: '', state: '' };
 
 @Component({
   selector: 'app-clients',
@@ -35,6 +38,8 @@ export class ClientsComponent implements OnInit {
   state = '';
   cepStatus: CepStatus = 'idle';
   private lastLookedUpCep = '';
+  /** Valores do endereço vindos do último CEP (ou do cadastro salvo). Só eles podem ser sobrescritos. */
+  private autoFilled: Record<CepField, string> = { ...EMPTY_AUTOFILL };
 
   pageError = '';
   formError = '';
@@ -84,6 +89,8 @@ export class ClientsComponent implements OnInit {
       this.lookupCep(digits);
     } else if (digits.length < 8) {
       this.cepStatus = 'idle';
+      // CEP incompleto: o próximo CEP completo (mesmo que igual ao anterior) deve ser consultado de novo
+      this.lastLookedUpCep = '';
     }
   }
 
@@ -95,17 +102,43 @@ export class ClientsComponent implements OnInit {
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (result) => {
-          if (result.erro) { this.cepStatus = 'not-found'; return; }
+          if (!this.isCurrentCep(digits)) return; // resposta atrasada de um CEP que o usuário já trocou
+          if (result.erro) {
+            this.cepStatus = 'not-found';
+            this.applyAutoFill(EMPTY_AUTOFILL);
+            return;
+          }
           this.cepStatus = 'idle';
-          // Preenche apenas campos que o usuário ainda não preencheu manualmente.
           // Número e complemento nunca são tocados — são dados do usuário, não do endereço base.
-          if (!this.street.trim()) this.street = result.logradouro || '';
-          if (!this.neighborhood.trim()) this.neighborhood = result.bairro || '';
-          if (!this.city.trim()) this.city = result.localidade || '';
-          if (!this.state.trim()) this.state = result.uf || '';
+          this.applyAutoFill({
+            street: result.logradouro || '',
+            neighborhood: result.bairro || '',
+            city: result.localidade || '',
+            state: result.uf || ''
+          });
         },
-        error: () => { this.cepStatus = 'error'; }
+        error: () => {
+          if (this.isCurrentCep(digits)) this.cepStatus = 'error';
+        }
       });
+  }
+
+  private isCurrentCep(digits: string): boolean {
+    return this.zipCode.replace(/\D/g, '') === digits;
+  }
+
+  /**
+   * Aplica o endereço de um CEP: substitui campos vazios ou que ainda têm o valor
+   * automático anterior, e preserva o que o usuário digitou à mão.
+   */
+  private applyAutoFill(values: Record<CepField, string>): void {
+    for (const field of CEP_FIELDS) {
+      const current = this[field].trim();
+      if (!current || current === this.autoFilled[field]) {
+        this[field] = values[field];
+        this.autoFilled[field] = values[field];
+      }
+    }
   }
 
   onTaxIdChange(value: string): void {
@@ -170,6 +203,11 @@ export class ClientsComponent implements OnInit {
     this.state = client.state ?? '';
     this.cepStatus = 'idle';
     this.lastLookedUpCep = client.zipCode?.replace(/\D/g, '') ?? '';
+    // O endereço salvo pertence ao CEP salvo: trocar o CEP pode substituí-lo
+    this.autoFilled = {
+      street: this.street.trim(), neighborhood: this.neighborhood.trim(),
+      city: this.city.trim(), state: this.state.trim()
+    };
     this.formError = '';
     this.originalSnapshot = this.buildSnapshot();
 
@@ -292,5 +330,6 @@ export class ClientsComponent implements OnInit {
     this.state = '';
     this.cepStatus = 'idle';
     this.lastLookedUpCep = '';
+    this.autoFilled = { ...EMPTY_AUTOFILL };
   }
 }
