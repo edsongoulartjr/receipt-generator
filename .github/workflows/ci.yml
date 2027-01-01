@@ -15,9 +15,11 @@ on:
 permissions:
   contents: read
 
+# Na main cada commit roda até o fim: o Render espera o CI passar, e um commit da API
+# cancelado por outro só do front-end (ignorado no Render) nunca seria publicado.
 concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   backend:

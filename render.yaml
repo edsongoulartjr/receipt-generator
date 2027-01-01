@@ -7,7 +7,14 @@ services:
     dockerfilePath: ./src/ReceiptGenerator.Api/Dockerfile
     dockerContext: .
     healthCheckPath: /health
-    autoDeployTrigger: commit
+    # Só publica depois que o CI da main passar
+    autoDeployTrigger: checksPass
+    # Mudanças só no front-end ou na documentação não republicam a API
+    buildFilter:
+      paths:
+        - src/**
+        - ReceiptGenerator.sln
+        - .dockerignore
     envVars:
       - key: ASPNETCORE_ENVIRONMENT
         value: Production

@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.OpenApi;
 using ReceiptGenerator.Api.Health;
+using ReceiptGenerator.Api.RateLimiting;
 using ReceiptGenerator.Application;
 using ReceiptGenerator.Infrastructure;
 using ReceiptGenerator.Infrastructure.Security;
@@ -41,21 +42,25 @@ builder.Services.AddSwaggerGen(options =>
 builder.Services.AddRateLimiter(options =>
 {
     // Login: janela deslizante — 5 tentativas por minuto por IP
-    options.AddSlidingWindowLimiter("login", opt =>
-    {
-        opt.PermitLimit = 5;
-        opt.Window = TimeSpan.FromMinutes(1);
-        opt.SegmentsPerWindow = 3;
-        opt.QueueLimit = 0;
-    });
+    options.AddPolicy("login", context => RateLimitPartition.GetSlidingWindowLimiter(
+        ClientIpPartition.GetKey(context),
+        _ => new SlidingWindowRateLimiterOptions
+        {
+            PermitLimit = 5,
+            Window = TimeSpan.FromMinutes(1),
+            SegmentsPerWindow = 3,
+            QueueLimit = 0
+        }));
 
     // Refresh: fixo — 30 renovações por minuto por IP (clientes legítimos)
-    options.AddFixedWindowLimiter("refresh", opt =>
-    {
-        opt.PermitLimit = 30;
-        opt.Window = TimeSpan.FromMinutes(1);
-        opt.QueueLimit = 0;
-    });
+    options.AddPolicy("refresh", context => RateLimitPartition.GetFixedWindowLimiter(
+        ClientIpPartition.GetKey(context),
+        _ => new FixedWindowRateLimiterOptions
+        {
+            PermitLimit = 30,
+            Window = TimeSpan.FromMinutes(1),
+            QueueLimit = 0
+        }));
 
     options.OnRejected = async (context, cancellationToken) =>
     {

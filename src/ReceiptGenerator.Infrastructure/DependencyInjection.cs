@@ -30,7 +30,9 @@ public static class DependencyInjection
         services.AddSingleton(JwtSettings.FromConfiguration(configuration));
 
         services.AddDbContext<ApplicationDbContext>(options =>
-            options.UseNpgsql(configuration.GetConnectionString("DefaultConnection")));
+            options.UseNpgsql(
+                configuration.GetConnectionString("DefaultConnection"),
+                npgsql => npgsql.ExecutionStrategy(dependencies => new SafeRetryExecutionStrategy(dependencies))));
 
         services.AddScoped<IUserRepository, UserRepository>();
         services.AddScoped<IClientRepository, ClientRepository>();
