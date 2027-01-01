@@ -402,7 +402,7 @@ Disponível para **todos os perfis** (motoristas veem apenas os próprios dados)
 | Método | Rota | Descrição |
 |---|---|---|
 | GET | `/health` | Status do processo da API |
-| GET | `/health/ready` | Status da conexão com o banco de dados |
+| GET | `/health/ready` | Conexão com o banco e migrations em dia (503 se houver alguma pendente) |
 
 ---
 
@@ -560,7 +560,7 @@ O arquivo `render.yaml` define a API como Web Service Docker. O deploy automáti
    - `Cors__AllowedOrigins`: URL pública do frontend, sem barra no final (ex: `https://recibos.pages.dev`)
 4. Valide após o deploy:
    - `https://sua-api.onrender.com/health` — processo da API
-   - `https://sua-api.onrender.com/health/ready` — conexão com o banco
+   - `https://sua-api.onrender.com/health/ready` — conexão com o banco e migrations em dia
 
 O segredo JWT é gerado automaticamente pelo Render. O bootstrap de admin permanece desabilitado (`BootstrapAdmin__Enabled=false`).
 
@@ -602,7 +602,7 @@ Nos planos gratuitos, o Render coloca a API para dormir após 15 minutos sem req
 
 | Rotina | Frequência | O que faz |
 |---|---|---|
-| UptimeRobot | a cada 5 min | Chama `GET /health/ready`: mantém a API acordada e, como o health check consulta o banco, gera atividade no Supabase. Envia alerta por e-mail se a API ou o banco caírem. |
+| UptimeRobot | a cada 5 min | Chama `GET /health/ready`: mantém a API acordada e, como o health check consulta o banco, gera atividade no Supabase. Envia alerta por e-mail se a API ou o banco caírem, ou se faltar aplicar uma migration. |
 | GitHub Actions (`.github/workflows/supabase-keepalive.yml`) | 2x por dia (03:17 e 15:17 UTC) | Conecta direto no Postgres, faz upsert na tabela `keepalive` e lê `Users`. É a reserva para o Supabase, independente da API. |
 
 **UptimeRobot** (conta gratuita):

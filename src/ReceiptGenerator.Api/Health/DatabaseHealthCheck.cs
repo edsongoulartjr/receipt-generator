@@ -19,13 +19,20 @@ public sealed class DatabaseHealthCheck : IHealthCheck
     {
         try
         {
-            return await _dbContext.Database.CanConnectAsync(cancellationToken)
-                ? HealthCheckResult.Healthy("Database connection succeeded.")
-                : HealthCheckResult.Unhealthy("Database connection failed.");
+            if (!await _dbContext.Database.CanConnectAsync(cancellationToken))
+                return HealthCheckResult.Unhealthy("Database connection failed.");
+
+            // Sem uma migration que o código espera, o login falha mesmo com o banco no ar.
+            // Migrations que só existem no banco não contam como pendentes.
+            var pending = (await _dbContext.Database.GetPendingMigrationsAsync(cancellationToken)).ToList();
+
+            return pending.Count == 0
+                ? HealthCheckResult.Healthy("Database is reachable and up to date.")
+                : HealthCheckResult.Unhealthy($"Pending migrations: {string.Join(", ", pending)}.");
         }
         catch (Exception exception)
         {
-            return HealthCheckResult.Unhealthy("Database connection failed.", exception);
+            return HealthCheckResult.Unhealthy("Database check failed.", exception);
         }
     }
 }
