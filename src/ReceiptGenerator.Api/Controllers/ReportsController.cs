@@ -14,9 +14,12 @@ public sealed class ReportsController : ControllerBase
 {
     private readonly IReportService _reportService;
 
-    public ReportsController(IReportService reportService)
+    private readonly IUserService _userService;
+
+    public ReportsController(IReportService reportService, IUserService userService)
     {
         _reportService = reportService;
+        _userService = userService;
     }
 
     [HttpGet("monthly-summary")]
@@ -26,10 +29,11 @@ public sealed class ReportsController : ControllerBase
         [FromQuery] int? driverId,
         CancellationToken cancellationToken)
     {
-        // Drivers always see only their own data; driverId param is admin-only
-        int? scopedUserId = IsAdmin ? driverId : UserId;
-
-        var result = await _reportService.GetMonthlySummaryAsync(scopedUserId, year, month, cancellationToken);
+        // Motorista vê só os próprios dados; admin filtra por motorista dentro da própria organização
+        var scope = IsAdmin ? await _userService.GetAdminScopeAsync(UserId, cancellationToken) : null;
+        var result = scope is not null
+            ? await _reportService.GetMonthlySummaryAsync(driverId, year, month, scope.OrganizationFilter, cancellationToken)
+            : await _reportService.GetMonthlySummaryAsync(UserId, year, month, organizationId: null, cancellationToken);
         return Ok(result);
     }
 

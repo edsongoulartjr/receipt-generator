@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using ReceiptGenerator.Application.DTOs;
 using ReceiptGenerator.Application.Interfaces;
+using ReceiptGenerator.Application.Services;
 using ReceiptGenerator.Domain.Entities;
 
 namespace ReceiptGenerator.Api.Controllers;
@@ -22,13 +23,17 @@ public sealed class UsersController : ControllerBase
     [HttpGet]
     public async Task<ActionResult<IReadOnlyList<UserResponse>>> Get(CancellationToken cancellationToken)
     {
-        return Ok(await _userService.GetAllAsync(cancellationToken));
+        var scope = await AdminScopeAsync(cancellationToken);
+        if (scope is null) return Forbid();
+        return Ok(await _userService.GetAllAsync(scope, cancellationToken));
     }
 
     [HttpGet("drivers")]
     public async Task<ActionResult<IReadOnlyList<UserResponse>>> GetDrivers(CancellationToken cancellationToken)
     {
-        return Ok(await _userService.GetActiveDriversAsync(cancellationToken));
+        var scope = await AdminScopeAsync(cancellationToken);
+        if (scope is null) return Forbid();
+        return Ok(await _userService.GetActiveDriversAsync(scope, cancellationToken));
     }
 
     [HttpPost]
@@ -40,7 +45,10 @@ public sealed class UsersController : ControllerBase
             return Forbid();
         }
 
-        var result = await _userService.CreateAsync(request, cancellationToken);
+        var scope = await AdminScopeAsync(cancellationToken);
+        if (scope is null) return Forbid();
+
+        var result = await _userService.CreateAsync(request, scope, cancellationToken);
 
         return result.Status switch
         {
@@ -63,7 +71,10 @@ public sealed class UsersController : ControllerBase
     [HttpPut("{id:int}/activate")]
     public async Task<IActionResult> Activate(int id, CancellationToken cancellationToken)
     {
-        var activated = await _userService.ActivateAsync(id, cancellationToken);
+        var scope = await AdminScopeAsync(cancellationToken);
+        if (scope is null) return Forbid();
+
+        var activated = await _userService.ActivateAsync(id, scope, cancellationToken);
         return activated ? NoContent() : NotFound();
     }
 
@@ -75,16 +86,26 @@ public sealed class UsersController : ControllerBase
             return BadRequest("You cannot deactivate your own user.");
         }
 
-        var deactivated = await _userService.DeactivateAsync(id, cancellationToken);
+        var scope = await AdminScopeAsync(cancellationToken);
+        if (scope is null) return Forbid();
+
+        var deactivated = await _userService.DeactivateAsync(id, scope, cancellationToken);
         return deactivated ? NoContent() : NotFound();
     }
 
     [HttpPut("{id:int}/reset-password")]
     public async Task<IActionResult> ResetPassword(int id, ResetPasswordRequest request, CancellationToken cancellationToken)
     {
-        var reset = await _userService.ResetPasswordAsync(id, request.NewPassword, cancellationToken);
+        var scope = await AdminScopeAsync(cancellationToken);
+        if (scope is null) return Forbid();
+
+        var reset = await _userService.ResetPasswordAsync(id, request.NewPassword, scope, cancellationToken);
         return reset ? NoContent() : NotFound();
     }
+
+    // Lido do banco a cada requisição: mudança de organização ou desativação vale na hora
+    private Task<AdminScope?> AdminScopeAsync(CancellationToken cancellationToken) =>
+        _userService.GetAdminScopeAsync(UserId, cancellationToken);
 
     private int UserId => int.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)
         ?? throw new InvalidOperationException("User id claim was not found."));

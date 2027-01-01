@@ -14,10 +14,10 @@ public sealed class ReportService : IReportService
     }
 
     public async Task<ReportSummaryResponse> GetMonthlySummaryAsync(
-        int? userId, int? year, int? month,
+        int? userId, int? year, int? month, int? organizationId,
         CancellationToken cancellationToken = default)
     {
-        var rows = await _receipts.GetMonthlySummaryAsync(userId, year, month, cancellationToken)
+        var rows = await _receipts.GetMonthlySummaryAsync(userId, year, month, organizationId, cancellationToken)
             .ConfigureAwait(false);
 
         var totalCount = rows.Sum(r => r.Count);

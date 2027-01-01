@@ -34,10 +34,11 @@ public sealed class ReceiptService : IReceiptService
     }
 
     public async Task<PagedResponse<ReceiptResponse>> GetAllAsync(
-        int page, int pageSize, int? month = null, int? year = null,
+        AdminScope scope, int page, int pageSize, int? month = null, int? year = null,
         bool includeCancelled = false, int? driverUserId = null, CancellationToken cancellationToken = default)
     {
-        var (items, total) = await _receipts.GetAllPagedAsync(page, pageSize, month, year, includeCancelled, driverUserId, cancellationToken).ConfigureAwait(false);
+        var (items, total) = await _receipts.GetAllPagedAsync(
+            page, pageSize, month, year, includeCancelled, driverUserId, scope.OrganizationFilter, cancellationToken).ConfigureAwait(false);
         return ToPagedResponse(items, page, pageSize, total);
     }
 
@@ -47,25 +48,37 @@ public sealed class ReceiptService : IReceiptService
         return receipt is null ? null : Map(receipt);
     }
 
-    public async Task<ReceiptResponse?> GetByAnyIdAsync(int id, CancellationToken cancellationToken = default)
+    public async Task<ReceiptResponse?> GetByAnyIdAsync(int id, AdminScope scope, CancellationToken cancellationToken = default)
+    {
+        var receipt = await GetInScopeAsync(id, scope, cancellationToken).ConfigureAwait(false);
+        return receipt is null ? null : Map(receipt);
+    }
+
+    private async Task<Receipt?> GetInScopeAsync(int id, AdminScope scope, CancellationToken cancellationToken)
     {
         var receipt = await _receipts.GetByIdAsync(id, cancellationToken).ConfigureAwait(false);
-        return receipt is null ? null : Map(receipt);
+        return receipt is not null && scope.Covers(receipt.User) ? receipt : null;
     }
 
     public async Task<ReceiptResponse?> CreateAsync(
         int requestingUserId,
-        string requestingUserRole,
+        AdminScope? adminScope,
         ReceiptRequest request,
         CancellationToken cancellationToken = default)
     {
         // Resolve o motorista: admin pode emitir em nome de outro; driver emite para si
-        int driverUserId = UserRole.IsAdmin(requestingUserRole) && request.DriverUserId.HasValue
+        int driverUserId = adminScope is not null && request.DriverUserId.HasValue
             ? request.DriverUserId.Value
             : requestingUserId;
 
         var driver = await _users.GetByIdAsync(driverUserId, cancellationToken).ConfigureAwait(false);
         if (driver is null || !driver.IsActive)
+        {
+            return null;
+        }
+
+        // Admin só emite em nome de motorista da própria organização
+        if (driverUserId != requestingUserId && !adminScope!.Covers(driver))
         {
             return null;
         }
@@ -130,9 +143,9 @@ public sealed class ReceiptService : IReceiptService
         return true;
     }
 
-    public async Task<bool> UpdateByAnyIdAsync(int id, ReceiptRequest request, CancellationToken cancellationToken = default)
+    public async Task<bool> UpdateByAnyIdAsync(int id, AdminScope scope, ReceiptRequest request, CancellationToken cancellationToken = default)
     {
-        var receipt = await _receipts.GetByIdAsync(id, cancellationToken).ConfigureAwait(false);
+        var receipt = await GetInScopeAsync(id, scope, cancellationToken).ConfigureAwait(false);
         if (receipt is null)
             return false;
 
@@ -172,9 +185,9 @@ public sealed class ReceiptService : IReceiptService
         return true;
     }
 
-    public async Task<bool> DeleteByAnyIdAsync(int id, string? reason = null, CancellationToken cancellationToken = default)
+    public async Task<bool> DeleteByAnyIdAsync(int id, AdminScope scope, string? reason = null, CancellationToken cancellationToken = default)
     {
-        var receipt = await _receipts.GetByIdAsync(id, cancellationToken).ConfigureAwait(false);
+        var receipt = await GetInScopeAsync(id, scope, cancellationToken).ConfigureAwait(false);
         if (receipt is null || receipt.IsCancelled)
         {
             return false;
@@ -190,9 +203,9 @@ public sealed class ReceiptService : IReceiptService
         return receipt is null ? null : _pdfGenerator.Generate(receipt);
     }
 
-    public async Task<byte[]?> GeneratePdfByAnyIdAsync(int id, CancellationToken cancellationToken = default)
+    public async Task<byte[]?> GeneratePdfByAnyIdAsync(int id, AdminScope scope, CancellationToken cancellationToken = default)
     {
-        var receipt = await _receipts.GetByIdAsync(id, cancellationToken).ConfigureAwait(false);
+        var receipt = await GetInScopeAsync(id, scope, cancellationToken).ConfigureAwait(false);
         return receipt is null ? null : _pdfGenerator.Generate(receipt);
     }
 

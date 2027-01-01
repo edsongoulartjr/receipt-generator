@@ -1,5 +1,4 @@
 using System.Globalization;
-using Microsoft.Extensions.Options;
 using QuestPDF.Drawing;
 using QuestPDF.Fluent;
 using QuestPDF.Helpers;
@@ -12,11 +11,13 @@ namespace ReceiptGenerator.Infrastructure.Pdf;
 public sealed class QuestReceiptPdfGenerator : IReceiptPdfGenerator
 {
     private static readonly CultureInfo Brazil = new("pt-BR");
-    private static readonly byte[] CooperativeLogo = LoadEmbeddedResource("coopertaxi-logo.png");
+    // Logos embutidos, indexados pelo Organization.LogoResource
+    private static readonly IReadOnlyDictionary<string, byte[]> Logos = new Dictionary<string, byte[]>
+    {
+        ["coopertaxi-logo.png"] = LoadEmbeddedResource("coopertaxi-logo.png")
+    };
 
     private const string SignatureFontFamily = "Dancing Script";
-
-    private readonly CooperativeSettings _cooperative;
 
     static QuestReceiptPdfGenerator()
     {
@@ -49,16 +50,13 @@ public sealed class QuestReceiptPdfGenerator : IReceiptPdfGenerator
         FontManager.RegisterFont(sigFontStream);
     }
 
-    public QuestReceiptPdfGenerator(IOptions<CooperativeSettings> cooperativeOptions)
-    {
-        _cooperative = cooperativeOptions.Value;
-    }
-
     public byte[] Generate(Receipt receipt)
     {
         // Data de emissão no calendário de Brasília (o servidor roda em UTC)
         var issuedAt = BrazilTime.FromUtc(receipt.Date);
         var amountText = AmountToWords(receipt.Amount);
+        var issuer = ReceiptIssuerHeader.From(receipt);
+        var logo = issuer.LogoResource is not null && Logos.TryGetValue(issuer.LogoResource, out var bytes) ? bytes : null;
 
         var document = Document.Create(container =>
         {
@@ -87,20 +85,24 @@ public sealed class QuestReceiptPdfGenerator : IReceiptPdfGenerator
                     // ── CABEÇALHO ────────────────────────────────────────────
                     column.Item().Row(row =>
                     {
-                        row.ConstantItem(72).Height(72).Image(CooperativeLogo).FitArea();
-
-                        row.RelativeItem().PaddingLeft(14).AlignMiddle().Column(identity =>
+                        if (logo is not null)
                         {
-                            identity.Item().Text(_cooperative.Name)
+                            row.ConstantItem(72).Height(72).Image(logo).FitArea();
+                        }
+
+                        row.RelativeItem().PaddingLeft(logo is null ? 0 : 14).AlignMiddle().Column(identity =>
+                        {
+                            identity.Item().Text(issuer.Title)
                                 .Bold().FontSize(15).FontColor("#006f72");
-                            identity.Item().PaddingTop(3).Text(_cooperative.LegalName)
-                                .FontSize(8).FontColor(Colors.Grey.Darken2);
-                            identity.Item().PaddingTop(2)
-                                .Text($"CNPJ {_cooperative.TaxId}  ·  {_cooperative.Phone}")
-                                .FontSize(8).FontColor(Colors.Grey.Darken1);
-                            identity.Item().PaddingTop(1)
-                                .Text(_cooperative.Email)
-                                .FontSize(8).FontColor("#006f72");
+                            if (issuer.Subtitle is not null)
+                                identity.Item().PaddingTop(3).Text(issuer.Subtitle)
+                                    .FontSize(8).FontColor(Colors.Grey.Darken2);
+                            if (issuer.ContactLine is not null)
+                                identity.Item().PaddingTop(2).Text(issuer.ContactLine)
+                                    .FontSize(8).FontColor(Colors.Grey.Darken1);
+                            if (issuer.Email is not null)
+                                identity.Item().PaddingTop(1).Text(issuer.Email)
+                                    .FontSize(8).FontColor("#006f72");
                         });
 
                         row.ConstantItem(150).AlignBottom().Column(docTitle =>
@@ -190,7 +192,7 @@ public sealed class QuestReceiptPdfGenerator : IReceiptPdfGenerator
 
                     // ── LOCAL E DATA ──────────────────────────────────────────
                     column.Item().AlignRight()
-                        .Text($"{_cooperative.City}, {issuedAt:dd} de {issuedAt.ToString("MMMM", Brazil)} de {issuedAt:yyyy}.")
+                        .Text(ReceiptIssuerHeader.FormatDateLine(issuer.City, issuedAt))
                         .FontSize(10).Italic();
 
                     // ── ASSINATURA ────────────────────────────────────────────

@@ -24,10 +24,10 @@ public sealed class ReportServiceTests
             new(2026, 6, 5, 750m),
             new(2026, 5, 3, 420m)
         };
-        _receipts.GetMonthlySummaryAsync(10, null, null, Arg.Any<CancellationToken>())
+        _receipts.GetMonthlySummaryAsync(10, null, null, null, Arg.Any<CancellationToken>())
             .Returns(reports);
 
-        var result = await _sut.GetMonthlySummaryAsync(10, null, null);
+        var result = await _sut.GetMonthlySummaryAsync(10, null, null, null);
 
         result.Rows.Should().HaveCount(2);
         result.Rows[0].Year.Should().Be(2026);
@@ -43,10 +43,10 @@ public sealed class ReportServiceTests
     [Fact(DisplayName = "GetMonthlySummary returns empty rows when user has no receipts")]
     public async Task GetMonthlySummaryAsync_WhenNoReceipts_ReturnsEmptySummary()
     {
-        _receipts.GetMonthlySummaryAsync(99, null, null, Arg.Any<CancellationToken>())
+        _receipts.GetMonthlySummaryAsync(99, null, null, null, Arg.Any<CancellationToken>())
             .Returns(new List<MonthlyReport>());
 
-        var result = await _sut.GetMonthlySummaryAsync(99, null, null);
+        var result = await _sut.GetMonthlySummaryAsync(99, null, null, null);
 
         result.Rows.Should().BeEmpty();
         result.TotalCount.Should().Be(0);
@@ -57,11 +57,11 @@ public sealed class ReportServiceTests
     [Fact(DisplayName = "GetMonthlySummary passes year and month filters to repository")]
     public async Task GetMonthlySummaryAsync_WithFilters_PassesFiltersToRepository()
     {
-        _receipts.GetMonthlySummaryAsync(null, 2026, 6, Arg.Any<CancellationToken>())
+        _receipts.GetMonthlySummaryAsync(null, 2026, 6, 1, Arg.Any<CancellationToken>())
             .Returns(new List<MonthlyReport>());
 
-        await _sut.GetMonthlySummaryAsync(null, 2026, 6);
+        await _sut.GetMonthlySummaryAsync(null, 2026, 6, 1);
 
-        await _receipts.Received(1).GetMonthlySummaryAsync(null, 2026, 6, Arg.Any<CancellationToken>());
+        await _receipts.Received(1).GetMonthlySummaryAsync(null, 2026, 6, 1, Arg.Any<CancellationToken>());
     }
 }

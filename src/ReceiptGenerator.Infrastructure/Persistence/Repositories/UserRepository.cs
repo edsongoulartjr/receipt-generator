@@ -13,20 +13,22 @@ public sealed class UserRepository : IUserRepository
         _context = context;
     }
 
-    public async Task<IReadOnlyList<User>> GetAllAsync(CancellationToken cancellationToken = default)
+    public async Task<IReadOnlyList<User>> GetAllAsync(int? organizationId, CancellationToken cancellationToken = default)
     {
         return await _context.Users
             .AsNoTracking()
+            .Where(x => organizationId == null || x.OrganizationId == organizationId)
             .OrderBy(x => x.Username)
             .ToListAsync(cancellationToken)
             .ConfigureAwait(false);
     }
 
-    public async Task<IReadOnlyList<User>> GetActiveDriversAsync(CancellationToken cancellationToken = default)
+    public async Task<IReadOnlyList<User>> GetActiveDriversAsync(int? organizationId, CancellationToken cancellationToken = default)
     {
         return await _context.Users
             .AsNoTracking()
             .Where(x => x.Role == UserRole.Driver && x.IsActive)
+            .Where(x => organizationId == null || x.OrganizationId == organizationId)
             .OrderBy(x => x.FullName)
             .ThenBy(x => x.Username)
             .ToListAsync(cancellationToken)

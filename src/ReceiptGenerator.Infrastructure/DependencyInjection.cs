@@ -15,17 +15,6 @@ public static class DependencyInjection
 {
     public static IServiceCollection AddInfrastructure(this IServiceCollection services, IConfiguration configuration)
     {
-        services.Configure<CooperativeSettings>(options =>
-        {
-            var section = configuration.GetSection(CooperativeSettings.SectionName);
-            options.Name = section["Name"] ?? string.Empty;
-            options.LegalName = section["LegalName"] ?? string.Empty;
-            options.TaxId = section["TaxId"] ?? string.Empty;
-            options.Phone = section["Phone"] ?? string.Empty;
-            options.Email = section["Email"] ?? string.Empty;
-            options.City = section["City"] ?? string.Empty;
-        });
-
         // Falha na inicialização se o secret estiver ausente ou curto demais
         services.AddSingleton(JwtSettings.FromConfiguration(configuration));
 

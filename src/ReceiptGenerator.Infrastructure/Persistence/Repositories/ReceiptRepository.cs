@@ -37,11 +37,13 @@ public sealed class ReceiptRepository : IReceiptRepository
 
     public async Task<(IReadOnlyList<Receipt> Items, int TotalCount)> GetAllPagedAsync(
         int page, int pageSize, int? month = null, int? year = null,
-        bool includeCancelled = false, int? driverUserId = null, CancellationToken cancellationToken = default)
+        bool includeCancelled = false, int? driverUserId = null, int? organizationId = null,
+        CancellationToken cancellationToken = default)
     {
         var query = BaseQuery().AsNoTracking();
 
         if (driverUserId.HasValue) query = query.Where(x => x.UserId == driverUserId.Value);
+        if (organizationId.HasValue) query = query.Where(x => x.User!.OrganizationId == organizationId.Value);
         query = ApplyFilters(query, month, year, includeCancelled);
         query = query.OrderByDescending(x => x.Date);
 
@@ -96,10 +98,11 @@ public sealed class ReceiptRepository : IReceiptRepository
     }
 
     public async Task<IReadOnlyList<MonthlyReport>> GetMonthlySummaryAsync(
-        int? userId, int? year, int? month, CancellationToken cancellationToken = default)
+        int? userId, int? year, int? month, int? organizationId, CancellationToken cancellationToken = default)
     {
         var query = _context.Receipts.AsQueryable();
         if (userId.HasValue) query = query.Where(x => x.UserId == userId.Value);
+        if (organizationId.HasValue) query = query.Where(x => x.User!.OrganizationId == organizationId.Value);
         query = ApplyPeriod(query, year, month);
         return await QueryMonthlySummary(query, cancellationToken).ConfigureAwait(false);
     }
@@ -163,6 +166,7 @@ public sealed class ReceiptRepository : IReceiptRepository
     {
         return _context.Receipts
             .Include(x => x.Client)
-            .Include(x => x.User);
+            .Include(x => x.User)
+                .ThenInclude(u => u!.Organization);
     }
 }
