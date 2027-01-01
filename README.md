@@ -651,7 +651,7 @@ O deploy pedido assim não espera o CI. Mantenha os checks obrigatórios na `mai
    npx wrangler secret put API_HEALTH_URL -c ../monitor/wrangler.jsonc          # https://sua-api.onrender.com/health
    npx wrangler secret put RENDER_DEPLOY_HOOK_URL -c ../monitor/wrangler.jsonc
    ```
-3. O primeiro deploy cria o KV e grava o `id` em `monitor/wrangler.jsonc`. Faça o commit desse `id`; ele não é secreto.
+3. O `id` do KV em `monitor/wrangler.jsonc` é da conta atual e não é secreto. Em outra conta, remova-o antes do primeiro deploy, que cria o KV e mostra o novo `id` no terminal.
 
 As execuções aparecem em *Workers → receipt-generator-monitor → Logs*. O Worker só registra mensagens quando há falha.
 
