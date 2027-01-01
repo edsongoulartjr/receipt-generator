@@ -13,6 +13,13 @@ export const authGuard: CanActivateFn = () => {
   return router.createUrlTree(['/login']);
 };
 
+// Quem já tem sessão vai direto para os recibos, sem passar pelo login
+export const guestGuard: CanActivateFn = () => {
+  return inject(AuthService).canResumeSession()
+    ? inject(Router).createUrlTree(['/receipts'])
+    : true;
+};
+
 export const adminGuard: CanActivateFn = () => {
   const authService = inject(AuthService);
   const router = inject(Router);

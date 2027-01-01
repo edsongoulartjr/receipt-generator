@@ -167,6 +167,7 @@
                 <span>{{ pageError }}</span>
                 <button type="button" class="btn btn-secondary btn-sm" (click)="loadReceipts()">Tentar novamente</button>
             </div>
+            <p *ngIf="receipts.length === 0 && isLoadingPage" role="status">Carregando recibos...</p>
             <p *ngIf="receipts.length === 0 && !isLoadingPage && !pageError">Nenhum recibo emitido ainda.</p>
             <div class="share-feedback" role="status" *ngIf="shareFeedback">
                 <span>{{ shareFeedback }}</span>

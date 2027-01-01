@@ -21,6 +21,7 @@ export class UsersComponent implements OnInit {
   errorMessage = '';
   successMessage = '';
   loadError = '';
+  isLoading = false;
 
   pendingResetUser: User | null = null;
   pendingResetPassword = '';
@@ -39,12 +40,13 @@ export class UsersComponent implements OnInit {
   }
 
   loadUsers(): void {
+    this.isLoading = true;
     this.loadError = '';
     this.userService.getUsers()
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
-        next: (users) => { this.users = users; },
-        error: () => { this.loadError = 'Não foi possível carregar os usuários. Tente novamente.'; }
+        next: (users) => { this.users = users; this.isLoading = false; },
+        error: () => { this.isLoading = false; this.loadError = 'Não foi possível carregar os usuários. Tente novamente.'; }
       });
   }
 

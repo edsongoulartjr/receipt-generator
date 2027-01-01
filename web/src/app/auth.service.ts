@@ -1,6 +1,8 @@
 import { Injectable } from '@angular/core';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
-import { BehaviorSubject, Observable, catchError, delay, of, switchMap, tap, throwError } from 'rxjs';
+import {
+  AsyncSubject, BehaviorSubject, Observable, catchError, delay, finalize, of, shareReplay, switchMap, tap, throwError
+} from 'rxjs';
 import { Router } from '@angular/router';
 import { API_BASE_URL } from './api.config';
 
@@ -24,9 +26,9 @@ export class AuthService {
   isAuthenticated$ = this.isAuthenticatedSubject.asObservable();
   role$ = this.roleSubject.asObservable();
 
-  // Estado compartilhado com o interceptor para evitar múltiplos refreshes simultâneos
-  isRefreshing = false;
-  refreshTokenSubject = new BehaviorSubject<string | null>(null);
+  // Renovação em andamento. A API troca o refresh token a cada uso, então só pode haver uma por vez
+  private refresh$: Observable<AuthResponse> | null = null;
+  private startup$: Observable<unknown> = of(null);
 
   constructor(private http: HttpClient, private router: Router) { }
 
@@ -44,16 +46,51 @@ export class AuthService {
     );
   }
 
-  // Chamado pelo interceptor — retorna o novo access token via AuthResponse
+  // Chamado no boot: renova a sessão em segundo plano, sem segurar a abertura da tela
+  startSession(): void {
+    const done = new AsyncSubject<unknown>();
+    this.startup$ = done;
+    this.tryProactiveRefresh().subscribe(done);
+  }
+
+  // Emite quando a renovação do boot termina, com ou sem sucesso
+  whenReady(): Observable<unknown> {
+    return this.startup$;
+  }
+
+  // Retorna o novo access token. Chamadas simultâneas compartilham a mesma renovação
   doRefresh(): Observable<AuthResponse> {
     const refreshToken = this.getRefreshToken();
     if (!refreshToken) {
       return throwError(() => new Error('No refresh token available.'));
     }
 
-    return this.http.post<AuthResponse>(`${this.apiUrl}/refresh`, { refreshToken }).pipe(
-      tap(response => this.storeTokens(response))
+    this.refresh$ ??= this.http.post<AuthResponse>(`${this.apiUrl}/refresh`, { refreshToken }).pipe(
+      tap(response => {
+        // O usuário saiu (ou entrou de novo) enquanto a renovação estava em andamento
+        if (this.getRefreshToken() !== refreshToken) {
+          throw new Error('Session changed during refresh.');
+        }
+        this.storeTokens(response);
+      }),
+      catchError((error: unknown) => {
+        // Só desloga quando o refresh token é inválido/expirado. Erros de rede (status 0)
+        // ou do servidor (5xx) não encerram a sessão — o usuário tenta novamente.
+        const rejected = error instanceof HttpErrorResponse && (error.status === 401 || error.status === 403);
+        if (rejected && this.getRefreshToken() === refreshToken) {
+          this.logout();
+        }
+        return throwError(() => error);
+      }),
+      finalize(() => { this.refresh$ = null; }),
+      shareReplay({ bufferSize: 1, refCount: false })
     );
+    return this.refresh$;
+  }
+
+  // Há sessão para continuar sem pedir a senha
+  canResumeSession(): boolean {
+    return this.hasToken() && (!!this.getRefreshToken() || !this.isAccessTokenExpired());
   }
 
   // Verifica se o access token está expirado (ou ausente) com margem de 30s
@@ -65,8 +102,8 @@ export class AuthService {
     return (Date.now() / 1000) > (exp - 30);
   }
 
-  // Chamado no boot: renova o token proativamente se expirado, tolerando cold-start
-  tryProactiveRefresh(): Observable<unknown> {
+  // Renova o token se expirado, tolerando cold-start. Nunca emite erro
+  private tryProactiveRefresh(): Observable<unknown> {
     if (!this.getRefreshToken() || !this.isAccessTokenExpired()) {
       return of(null);
     }
