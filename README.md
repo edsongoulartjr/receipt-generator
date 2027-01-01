@@ -455,7 +455,7 @@ Fontes embutidas no assembly (sem dependência do sistema operacional):
 | `AddUserFullName` | `FullName` (varchar 200) em Users |
 | `AddUserContactAndReceiptCancellation` | `Phone`, `Email`, `UpdatedAt` em Users; `CancelledAt`, `CancelReason` em Receipts |
 | `AddClientAddressFields` | `ZipCode`, `Street`, `Number`, `Complement`, `Neighborhood`, `City`, `State` (nullable) em Clients |
-| `AddOrganizations` | Tabela `Organizations` e `OrganizationId` (nullable, FK) em Users; cadastra a Coopertáxi e vincula a ela os usuários existentes |
+| `AddOrganizations` | Tabela `Organizations` e `OrganizationId` (nullable, FK) em Users; cadastra a Coopertáxi e vincula a ela os usuários existentes; ativa o RLS na tabela |
 
 Os comandos `dotnet ef` sobem o host da API, que exige `JwtSettings:Secret`. Rode-os com `ASPNETCORE_ENVIRONMENT=Development` (no PowerShell: `$env:ASPNETCORE_ENVIRONMENT = "Development"`) para usar o `appsettings.Development.json`.
 

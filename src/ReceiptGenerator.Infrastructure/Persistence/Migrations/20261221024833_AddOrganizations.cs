@@ -49,6 +49,10 @@ namespace ReceiptGenerator.Infrastructure.Persistence.Migrations
                 principalColumn: "Id",
                 onDelete: ReferentialAction.Restrict);
 
+            // O Supabase publica as tabelas do schema public na Data API. RLS sem políticas bloqueia esse acesso;
+            // a API não é afetada porque conecta como dona das tabelas.
+            migrationBuilder.Sql(@"ALTER TABLE ""Organizations"" ENABLE ROW LEVEL SECURITY;");
+
             // Cadastra a Coopertáxi (antes vinha da seção "Cooperative" do appsettings) e vincula a ela
             // todos os usuários existentes: para quem já usa, o recibo continua exatamente igual.
             migrationBuilder.Sql(@"
