@@ -257,7 +257,7 @@ dotnet user-secrets set "BootstrapAdmin:Enabled" "false" --project src/ReceiptGe
 
 **Troca de senha:** ao alterar a senha via `PUT /api/users/me`, o refresh token é invalidado imediatamente, forçando novo login na próxima expiração do accessToken.
 
-**Rate limiting:** os endpoints `/api/auth/login` e `/api/auth/refresh` possuem limitação de taxa por IP — 5 req/min (janela deslizante) e 30 req/min (janela fixa), respectivamente. Exceder o limite retorna HTTP 429 com cabeçalho `Retry-After`.
+**Rate limiting:** os endpoints `/api/auth/login` e `/api/auth/refresh` possuem limitação de taxa por IP — 5 req/min (janela deslizante) e 30 req/min (janela fixa), respectivamente. Exceder o limite retorna HTTP 429 com cabeçalho `Retry-After`. O IP vem do cabeçalho `CF-Connecting-IP`, definido pelo Cloudflare na frente do Render.
 
 ---
 
@@ -555,7 +555,7 @@ dotnet test tests/ReceiptGenerator.Tests/ReceiptGenerator.Tests.csproj \
 
 ### Backend no Render
 
-O arquivo `render.yaml` define a API como Web Service Docker.
+O arquivo `render.yaml` define a API como Web Service Docker. O deploy automático espera o CI da `main` passar e só ocorre quando muda algo em `src/`, na solution ou no `.dockerignore`; mudanças só no front-end ou na documentação não republicam a API.
 
 1. Conecte o repositório GitHub.
 2. Crie um Blueprint usando `render.yaml`.
@@ -633,6 +633,25 @@ A tabela `keepalive` é criada pelo próprio workflow na primeira execução (um
 - O GitHub desativa workflows agendados após 60 dias sem commits no repositório (avisa por e-mail antes). Para reativar, use a aba *Actions*.
 - Se a senha do banco mudar, atualize `ConnectionStrings__DefaultConnection` no Render **e** o secret `SUPABASE_DB_URL` no GitHub.
 - Se o workflow falhar com `tenant/user ... not found`, o projeto está pausado ou ainda restaurando no Supabase: retome no painel, espere o status *Healthy* e rode de novo.
+
+### Backup do banco
+
+O plano gratuito do Supabase não inclui backup automático. O workflow `.github/workflows/supabase-backup.yml` roda todo dia (05:41 UTC), gera um dump do schema `public`, criptografa com GPG (AES-256), guarda como artefato por 30 dias e confere se ele restaura em um Postgres descartável.
+
+**Configuração (uma vez):**
+
+1. Crie uma senha aleatória com 32 ou mais caracteres (ex.: `openssl rand -base64 48`) e **guarde uma cópia fora do GitHub**, em um gerenciador de senhas. Sem ela não é possível restaurar.
+2. Em *Settings → Secrets and variables → Actions*, crie o secret `BACKUP_PASSPHRASE` com essa senha. O `SUPABASE_DB_URL` é o mesmo do keep-alive.
+3. Rode uma vez em *Actions → Supabase backup → Run workflow*.
+
+O repositório é público, então outras pessoas podem baixar o artefato: a proteção dos dados é a senha. Não use uma senha curta nem reaproveitada.
+
+**Restaurar:** baixe e extraia o artefato, e restaure primeiro em um banco vazio (o `--clean` apaga as tabelas existentes no destino):
+
+```bash
+gpg --decrypt --output backup.dump backup.dump.gpg
+pg_restore --dbname "URI_DO_BANCO_DE_DESTINO" --clean --if-exists --no-owner --no-privileges backup.dump
+```
 
 ---
 

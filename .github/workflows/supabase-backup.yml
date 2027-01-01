@@ -1,0 +1,47 @@
+# Backup diário do banco: o plano free do Supabase não inclui backup automático.
+# O repositório é público e os artefatos podem ser baixados por terceiros,
+# por isso o dump só sai do runner criptografado (GPG, AES-256).
+#
+# Secrets necessários (Settings > Secrets and variables > Actions):
+#   SUPABASE_DB_URL    - o mesmo do workflow supabase-keepalive
+#   BACKUP_PASSPHRASE  - senha aleatória com 32+ caracteres. Guarde uma cópia fora
+#                        do GitHub: sem ela não é possível restaurar.
+
+name: Supabase backup
+
+on:
+  schedule:
+    - cron: "41 5 * * *" # todo dia, 05:41 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: supabase-backup
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Gerar backup criptografado
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: bash .github/scripts/backup-db.sh dump backup.dump.gpg
+
+      - name: Guardar backup
+        uses: actions/upload-artifact@v4
+        with:
+          name: supabase-backup-${{ github.run_id }}-${{ github.run_attempt }}
+          path: backup.dump.gpg
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 30
+
+      - name: Conferir se o backup restaura
+        run: bash .github/scripts/backup-db.sh verify backup.dump.gpg
