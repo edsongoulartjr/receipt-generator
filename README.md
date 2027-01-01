@@ -630,6 +630,33 @@ A tabela `keepalive` é criada pelo próprio workflow na primeira execução (um
 - Se a senha do banco mudar, atualize `ConnectionStrings__DefaultConnection` no Render **e** o secret `SUPABASE_DB_URL` no GitHub.
 - Se o workflow falhar com `tenant/user ... not found`, o projeto está pausado ou ainda restaurando no Supabase: retome no painel, espere o status *Healthy* e rode de novo.
 
+### Recuperação automática
+
+O Worker `monitor/` (Cloudflare, plano gratuito) chama `/health` a cada 5 minutos. Se a API ficar fora do ar, ele pede um novo deploy ao Render:
+
+- **Quando age:** depois de duas execuções seguidas com falha, cada uma com 3 checagens. Só contam erros 5xx, timeout e falha de rede.
+- **Limites:** no máximo 3 deploys em 24 horas, com pelo menos 30 minutos entre eles, porque cada deploy gasta minutos de build do plano gratuito.
+- **O que ele não resolve:** banco fora do ar, migration pendente (por isso usa `/health`, e não `/health/ready`), fim das horas grátis ou serviço suspenso.
+
+O deploy pedido assim não espera o CI. Mantenha os checks obrigatórios na `main`.
+
+**Configuração (uma vez):**
+
+1. No Render, em *Settings → Deploy Hook* do serviço da API, copie a URL. Ela é secreta: quem a tiver consegue disparar deploys.
+2. Publique o Worker e cadastre os secrets (o valor é pedido no terminal):
+   ```bash
+   cd web
+   npx wrangler login
+   npx wrangler deploy -c ../monitor/wrangler.jsonc
+   npx wrangler secret put API_HEALTH_URL -c ../monitor/wrangler.jsonc          # https://sua-api.onrender.com/health
+   npx wrangler secret put RENDER_DEPLOY_HOOK_URL -c ../monitor/wrangler.jsonc
+   ```
+3. O primeiro deploy cria o KV e grava o `id` em `monitor/wrangler.jsonc`. Faça o commit desse `id`; ele não é secreto.
+
+As execuções aparecem em *Workers → receipt-generator-monitor → Logs*. O Worker só registra mensagens quando há falha.
+
+**Pausar** (ex.: manutenção ou serviço suspenso de propósito): troque `crons` por `[]` e publique de novo. **Se a URL do hook vazar**, clique em *Regenerate hook* no Render e atualize o secret.
+
 ### Backup do banco
 
 O plano gratuito do Supabase não inclui backup automático. O workflow `.github/workflows/supabase-backup.yml` roda todo dia (05:41 UTC), gera um dump do schema `public`, criptografa com GPG (AES-256), guarda como artefato por 30 dias e confere se ele restaura em um Postgres descartável.

@@ -81,3 +81,7 @@ jobs:
 
       - name: Build de produção
         run: npm run build
+
+      - name: Testar a recuperação automática
+        working-directory: monitor
+        run: npm test
