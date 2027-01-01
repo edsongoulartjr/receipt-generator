@@ -34,6 +34,20 @@ public sealed class User
     public string? RefreshTokenHash { get; private set; }
     public DateTime? RefreshTokenExpiry { get; private set; }
 
+    /// <summary>Organização em cujo nome o motorista emite recibos; nulo = independente.</summary>
+    public int? OrganizationId { get; private set; }
+    public Organization? Organization { get; private set; }
+
+    public void AssignOrganization(int? organizationId)
+    {
+        if (organizationId is <= 0)
+        {
+            throw new ArgumentOutOfRangeException(nameof(organizationId), "Organization id must be positive.");
+        }
+
+        OrganizationId = organizationId;
+    }
+
     public void ChangeRole(string role)
     {
         Role = UserRole.IsValid(role)

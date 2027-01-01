@@ -17,19 +17,27 @@ public sealed class UserService : IUserService
         _passwordHasher = passwordHasher;
     }
 
-    public async Task<IReadOnlyList<UserResponse>> GetAllAsync(CancellationToken cancellationToken = default)
+    public async Task<AdminScope?> GetAdminScopeAsync(int userId, CancellationToken cancellationToken = default)
     {
-        var users = await _users.GetAllAsync(cancellationToken);
+        var user = await _users.GetByIdAsync(userId, cancellationToken);
+        return user is { IsActive: true } && UserRole.IsAdmin(user.Role)
+            ? AdminScope.For(user.Role, user.OrganizationId)
+            : null;
+    }
+
+    public async Task<IReadOnlyList<UserResponse>> GetAllAsync(AdminScope scope, CancellationToken cancellationToken = default)
+    {
+        var users = await _users.GetAllAsync(scope.OrganizationFilter, cancellationToken);
         return users.Select(Map).ToList();
     }
 
-    public async Task<IReadOnlyList<UserResponse>> GetActiveDriversAsync(CancellationToken cancellationToken = default)
+    public async Task<IReadOnlyList<UserResponse>> GetActiveDriversAsync(AdminScope scope, CancellationToken cancellationToken = default)
     {
-        var drivers = await _users.GetActiveDriversAsync(cancellationToken);
+        var drivers = await _users.GetActiveDriversAsync(scope.OrganizationFilter, cancellationToken);
         return drivers.Select(Map).ToList();
     }
 
-    public async Task<CreateUserResult> CreateAsync(CreateUserRequest request, CancellationToken cancellationToken = default)
+    public async Task<CreateUserResult> CreateAsync(CreateUserRequest request, AdminScope scope, CancellationToken cancellationToken = default)
     {
         if (!UserRole.IsValid(request.Role))
         {
@@ -42,14 +50,15 @@ public sealed class UserService : IUserService
         }
 
         var user = new User(request.Username, _passwordHasher.Hash(request.Password), request.Role, request.FullName);
+        user.AssignOrganization(scope.OrganizationForNewUsers);
         await _users.AddAsync(user, cancellationToken);
         return new CreateUserResult(CreateUserStatus.Created, Map(user));
     }
 
-    public async Task<bool> ActivateAsync(int id, CancellationToken cancellationToken = default)
+    public async Task<bool> ActivateAsync(int id, AdminScope scope, CancellationToken cancellationToken = default)
     {
         var user = await _users.GetByIdAsync(id, cancellationToken);
-        if (user is null)
+        if (!scope.CanManage(user))
         {
             return false;
         }
@@ -59,10 +68,10 @@ public sealed class UserService : IUserService
         return true;
     }
 
-    public async Task<bool> DeactivateAsync(int id, CancellationToken cancellationToken = default)
+    public async Task<bool> DeactivateAsync(int id, AdminScope scope, CancellationToken cancellationToken = default)
     {
         var user = await _users.GetByIdAsync(id, cancellationToken);
-        if (user is null)
+        if (!scope.CanManage(user))
         {
             return false;
         }
@@ -117,10 +126,10 @@ public sealed class UserService : IUserService
         return new UpdateProfileResult(UpdateProfileStatus.Ok);
     }
 
-    public async Task<bool> ResetPasswordAsync(int targetUserId, string newPassword, CancellationToken cancellationToken = default)
+    public async Task<bool> ResetPasswordAsync(int targetUserId, string newPassword, AdminScope scope, CancellationToken cancellationToken = default)
     {
         var user = await _users.GetByIdAsync(targetUserId, cancellationToken);
-        if (user is null)
+        if (!scope.CanManage(user))
         {
             return false;
         }

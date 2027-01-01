@@ -14,6 +14,8 @@ public sealed class UserServiceTests
     private readonly IPasswordHasher _hasher = Substitute.For<IPasswordHasher>();
     private readonly UserService _sut;
 
+    private static readonly AdminScope SystemAdmin = AdminScope.For(UserRole.SystemAdmin, null);
+
     public UserServiceTests()
     {
         _sut = new UserService(_users, _hasher);
@@ -31,9 +33,9 @@ public sealed class UserServiceTests
             new("taxista01", "hash", UserRole.Driver, "Carlos"),
             new("admin01", "hash", UserRole.CoopAdmin)
         };
-        _users.GetAllAsync(Arg.Any<CancellationToken>()).Returns(list);
+        _users.GetAllAsync(Arg.Any<int?>(), Arg.Any<CancellationToken>()).Returns(list);
 
-        var result = await _sut.GetAllAsync();
+        var result = await _sut.GetAllAsync(SystemAdmin);
 
         result.Should().HaveCount(2);
         result[0].Username.Should().Be("taxista01");
@@ -43,9 +45,9 @@ public sealed class UserServiceTests
     [Fact(DisplayName = "GetAll returns an empty list when no users exist")]
     public async Task GetAllAsync_WhenNoUsers_ReturnsEmptyList()
     {
-        _users.GetAllAsync(Arg.Any<CancellationToken>()).Returns(new List<User>());
+        _users.GetAllAsync(Arg.Any<int?>(), Arg.Any<CancellationToken>()).Returns(new List<User>());
 
-        var result = await _sut.GetAllAsync();
+        var result = await _sut.GetAllAsync(SystemAdmin);
 
         result.Should().BeEmpty();
     }
@@ -58,9 +60,9 @@ public sealed class UserServiceTests
     public async Task GetActiveDriversAsync_ReturnsMappedActiveDrivers()
     {
         var drivers = new List<User> { new("motorista01", "hash", UserRole.Driver, "Ana") };
-        _users.GetActiveDriversAsync(Arg.Any<CancellationToken>()).Returns(drivers);
+        _users.GetActiveDriversAsync(Arg.Any<int?>(), Arg.Any<CancellationToken>()).Returns(drivers);
 
-        var result = await _sut.GetActiveDriversAsync();
+        var result = await _sut.GetActiveDriversAsync(SystemAdmin);
 
         result.Should().HaveCount(1);
         result[0].Username.Should().Be("motorista01");
@@ -106,7 +108,7 @@ public sealed class UserServiceTests
         _hasher.Hash("senha123").Returns("hashed-senha123");
 
         var request = new CreateUserRequest("taxista01", "senha123", UserRole.Driver, "Carlos");
-        var result = await _sut.CreateAsync(request);
+        var result = await _sut.CreateAsync(request, SystemAdmin);
 
         result.Status.Should().Be(CreateUserStatus.Created);
         result.User.Should().NotBeNull();
@@ -121,7 +123,7 @@ public sealed class UserServiceTests
         _users.GetByUsernameAsync("taxista01", Arg.Any<CancellationToken>()).Returns(existing);
 
         var request = new CreateUserRequest("taxista01", "senha123");
-        var result = await _sut.CreateAsync(request);
+        var result = await _sut.CreateAsync(request, SystemAdmin);
 
         result.Status.Should().Be(CreateUserStatus.UsernameAlreadyExists);
         await _users.DidNotReceive().AddAsync(Arg.Any<User>(), Arg.Any<CancellationToken>());
@@ -131,7 +133,7 @@ public sealed class UserServiceTests
     public async Task CreateAsync_WithInvalidRole_ReturnsInvalidRole()
     {
         var request = new CreateUserRequest("taxista01", "senha123", "Gerente");
-        var result = await _sut.CreateAsync(request);
+        var result = await _sut.CreateAsync(request, SystemAdmin);
 
         result.Status.Should().Be(CreateUserStatus.InvalidRole);
         await _users.DidNotReceive().AddAsync(Arg.Any<User>(), Arg.Any<CancellationToken>());
@@ -146,7 +148,7 @@ public sealed class UserServiceTests
     {
         _users.GetByIdAsync(99, Arg.Any<CancellationToken>()).Returns((User?)null);
 
-        var result = await _sut.ActivateAsync(99);
+        var result = await _sut.ActivateAsync(99, SystemAdmin);
 
         result.Should().BeFalse();
         await _users.DidNotReceive().UpdateAsync(Arg.Any<User>(), Arg.Any<CancellationToken>());
@@ -159,7 +161,7 @@ public sealed class UserServiceTests
         user.Deactivate();
         _users.GetByIdAsync(1, Arg.Any<CancellationToken>()).Returns(user);
 
-        var result = await _sut.ActivateAsync(1);
+        var result = await _sut.ActivateAsync(1, SystemAdmin);
 
         result.Should().BeTrue();
         user.IsActive.Should().BeTrue();
@@ -171,7 +173,7 @@ public sealed class UserServiceTests
     {
         _users.GetByIdAsync(99, Arg.Any<CancellationToken>()).Returns((User?)null);
 
-        var result = await _sut.DeactivateAsync(99);
+        var result = await _sut.DeactivateAsync(99, SystemAdmin);
 
         result.Should().BeFalse();
         await _users.DidNotReceive().UpdateAsync(Arg.Any<User>(), Arg.Any<CancellationToken>());
@@ -183,7 +185,7 @@ public sealed class UserServiceTests
         var user = new User("taxista01", "hash");
         _users.GetByIdAsync(1, Arg.Any<CancellationToken>()).Returns(user);
 
-        var result = await _sut.DeactivateAsync(1);
+        var result = await _sut.DeactivateAsync(1, SystemAdmin);
 
         result.Should().BeTrue();
         user.IsActive.Should().BeFalse();
@@ -256,7 +258,7 @@ public sealed class UserServiceTests
     {
         _users.GetByIdAsync(99, Arg.Any<CancellationToken>()).Returns((User?)null);
 
-        var result = await _sut.ResetPasswordAsync(99, "novasenha");
+        var result = await _sut.ResetPasswordAsync(99, "novasenha", SystemAdmin);
 
         result.Should().BeFalse();
     }
@@ -268,7 +270,7 @@ public sealed class UserServiceTests
         _users.GetByIdAsync(1, Arg.Any<CancellationToken>()).Returns(user);
         _hasher.Hash("novasenha").Returns("new-hash");
 
-        var result = await _sut.ResetPasswordAsync(1, "novasenha");
+        var result = await _sut.ResetPasswordAsync(1, "novasenha", SystemAdmin);
 
         result.Should().BeTrue();
         user.PasswordHash.Should().Be("new-hash");

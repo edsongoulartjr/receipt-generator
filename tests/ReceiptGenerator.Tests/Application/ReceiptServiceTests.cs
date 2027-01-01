@@ -16,6 +16,10 @@ public sealed class ReceiptServiceTests
     private readonly IReceiptPdfGenerator _pdfGenerator = Substitute.For<IReceiptPdfGenerator>();
     private readonly ReceiptService _sut;
 
+    private const int CoopId = 1;
+    private const int OtherOrgId = 2;
+    private static readonly AdminScope CoopAdminScope = AdminScope.For(UserRole.CoopAdmin, CoopId);
+
     public ReceiptServiceTests()
     {
         _sut = new ReceiptService(_receipts, _clients, _users, _pdfGenerator);
@@ -99,7 +103,7 @@ public sealed class ReceiptServiceTests
             .Returns((Client?)null);
 
         var request = new ReceiptRequest(1, "Corrida", 50m, null, null, null, null, null, null, null);
-        var result = await _sut.CreateAsync(10, UserRole.Driver, request);
+        var result = await _sut.CreateAsync(10, adminScope: null, request);
 
         result.Should().BeNull();
         await _receipts.DidNotReceive().AddAsync(Arg.Any<Receipt>(), Arg.Any<CancellationToken>());
@@ -119,7 +123,7 @@ public sealed class ReceiptServiceTests
             .Returns((Receipt?)null);
 
         var request = new ReceiptRequest(1, "Transporte executivo", 200m, null, null, null, null, null, null, null);
-        var result = await _sut.CreateAsync(10, UserRole.Driver, request);
+        var result = await _sut.CreateAsync(10, adminScope: null, request);
 
         await _receipts.Received(1).AddAsync(Arg.Any<Receipt>(), Arg.Any<CancellationToken>());
         result.Should().NotBeNull();
@@ -246,7 +250,7 @@ public sealed class ReceiptServiceTests
         _users.GetByIdAsync(10, Arg.Any<CancellationToken>()).Returns((User?)null);
 
         var request = new ReceiptRequest(null, "Corrida", 50m, null, null, null, null, null, null, null);
-        var result = await _sut.CreateAsync(10, UserRole.Driver, request);
+        var result = await _sut.CreateAsync(10, adminScope: null, request);
 
         result.Should().BeNull();
         await _receipts.DidNotReceive().AddAsync(Arg.Any<Receipt>(), Arg.Any<CancellationToken>());
@@ -260,7 +264,7 @@ public sealed class ReceiptServiceTests
         _users.GetByIdAsync(10, Arg.Any<CancellationToken>()).Returns(driver);
 
         var request = new ReceiptRequest(null, "Corrida", 50m, null, null, null, null, null, null, null);
-        var result = await _sut.CreateAsync(10, UserRole.Driver, request);
+        var result = await _sut.CreateAsync(10, adminScope: null, request);
 
         result.Should().BeNull();
         await _receipts.DidNotReceive().AddAsync(Arg.Any<Receipt>(), Arg.Any<CancellationToken>());
@@ -270,6 +274,7 @@ public sealed class ReceiptServiceTests
     public async Task CreateAsync_WhenAdminSpecifiesDriverUserId_UsesDriverUserIdToCreateReceipt()
     {
         var driver = new User("motorista", "hash", UserRole.Driver, "Carlos");
+        driver.AssignOrganization(CoopId);
         var client = new Client("Empresa", "", "", 20);
         _users.GetByIdAsync(20, Arg.Any<CancellationToken>()).Returns(driver);
         _clients.GetByIdAndUserIdAsync(1, 20, Arg.Any<CancellationToken>()).Returns(client);
@@ -279,7 +284,7 @@ public sealed class ReceiptServiceTests
 
         // Admin (userId=99) emite em nome do motorista (driverUserId=20)
         var request = new ReceiptRequest(1, "Corrida admin", 100m, null, null, null, null, null, null, null, DriverUserId: 20);
-        var result = await _sut.CreateAsync(99, UserRole.CoopAdmin, request);
+        var result = await _sut.CreateAsync(99, CoopAdminScope, request);
 
         result.Should().NotBeNull();
         // Verifica que o repositório foi chamado para adicionar com o userId do motorista
@@ -299,7 +304,7 @@ public sealed class ReceiptServiceTests
 
         // Driver tenta especificar outro driverUserId=99, deve ser ignorado
         var request = new ReceiptRequest(null, "Corrida", 50m, null, null, null, null, null, null, null, DriverUserId: 99);
-        var result = await _sut.CreateAsync(10, UserRole.Driver, request);
+        var result = await _sut.CreateAsync(10, adminScope: null, request);
 
         result.Should().NotBeNull();
         await _receipts.Received(1).AddAsync(

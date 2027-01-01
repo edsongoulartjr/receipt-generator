@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using ReceiptGenerator.Application.DTOs;
 using ReceiptGenerator.Application.Interfaces;
+using ReceiptGenerator.Application.Services;
 using DomainRoles = ReceiptGenerator.Domain.Entities.UserRole;
 
 namespace ReceiptGenerator.Api.Controllers;
@@ -13,10 +14,12 @@ namespace ReceiptGenerator.Api.Controllers;
 public sealed class ReceiptsController : ControllerBase
 {
     private readonly IReceiptService _receiptService;
+    private readonly IUserService _userService;
 
-    public ReceiptsController(IReceiptService receiptService)
+    public ReceiptsController(IReceiptService receiptService, IUserService userService)
     {
         _receiptService = receiptService;
+        _userService = userService;
     }
 
     [HttpGet]
@@ -29,21 +32,20 @@ public sealed class ReceiptsController : ControllerBase
         [FromQuery] int? driverUserId = null,
         CancellationToken cancellationToken = default)
     {
-        // Somente admins podem ver recibos cancelados e filtrar por motorista
-        var showCancelled = IsAdmin && includeCancelled;
-        var filterDriver = IsAdmin ? driverUserId : null;
+        // Somente admins veem cancelados e filtram por motorista, e só dentro da própria organização
+        var scope = await AdminScopeAsync(cancellationToken);
+        if (scope is not null)
+            return Ok(await _receiptService.GetAllAsync(scope, page, pageSize, month, year, includeCancelled, driverUserId, cancellationToken));
 
-        if (IsAdmin)
-            return Ok(await _receiptService.GetAllAsync(page, pageSize, month, year, showCancelled, filterDriver, cancellationToken));
-
-        return Ok(await _receiptService.GetByUserIdAsync(UserId, page, pageSize, month, year, showCancelled, cancellationToken));
+        return Ok(await _receiptService.GetByUserIdAsync(UserId, page, pageSize, month, year, false, cancellationToken));
     }
 
     [HttpGet("{id:int}")]
     public async Task<ActionResult<ReceiptResponse>> GetById(int id, CancellationToken cancellationToken)
     {
-        var receipt = IsAdmin
-            ? await _receiptService.GetByAnyIdAsync(id, cancellationToken)
+        var scope = await AdminScopeAsync(cancellationToken);
+        var receipt = scope is not null
+            ? await _receiptService.GetByAnyIdAsync(id, scope, cancellationToken)
             : await _receiptService.GetByIdAsync(id, UserId, cancellationToken);
 
         return receipt is null ? NotFound() : Ok(receipt);
@@ -52,7 +54,8 @@ public sealed class ReceiptsController : ControllerBase
     [HttpPost]
     public async Task<ActionResult<ReceiptResponse>> Create(ReceiptRequest request, CancellationToken cancellationToken)
     {
-        var receipt = await _receiptService.CreateAsync(UserId, UserRole, request, cancellationToken);
+        var scope = await AdminScopeAsync(cancellationToken);
+        var receipt = await _receiptService.CreateAsync(UserId, scope, request, cancellationToken);
         return receipt is null
             ? BadRequest("Motorista ou cliente não encontrado, ou inativo.")
             : CreatedAtAction(nameof(GetById), new { id = receipt.Id }, receipt);
@@ -61,8 +64,9 @@ public sealed class ReceiptsController : ControllerBase
     [HttpPut("{id:int}")]
     public async Task<IActionResult> Update(int id, ReceiptRequest request, CancellationToken cancellationToken)
     {
-        var updated = IsAdmin
-            ? await _receiptService.UpdateByAnyIdAsync(id, request, cancellationToken)
+        var scope = await AdminScopeAsync(cancellationToken);
+        var updated = scope is not null
+            ? await _receiptService.UpdateByAnyIdAsync(id, scope, request, cancellationToken)
             : await _receiptService.UpdateAsync(id, UserId, request, cancellationToken);
         return updated ? NoContent() : NotFound();
     }
@@ -73,8 +77,9 @@ public sealed class ReceiptsController : ControllerBase
         [FromBody] CancelReceiptRequest? request,
         CancellationToken cancellationToken)
     {
-        var deleted = IsAdmin
-            ? await _receiptService.DeleteByAnyIdAsync(id, request?.Reason, cancellationToken)
+        var scope = await AdminScopeAsync(cancellationToken);
+        var deleted = scope is not null
+            ? await _receiptService.DeleteByAnyIdAsync(id, scope, request?.Reason, cancellationToken)
             : await _receiptService.DeleteAsync(id, UserId, request?.Reason, cancellationToken);
         return deleted ? NoContent() : NotFound();
     }
@@ -82,14 +87,15 @@ public sealed class ReceiptsController : ControllerBase
     [HttpGet("{id:int}/pdf")]
     public async Task<IActionResult> Pdf(int id, CancellationToken cancellationToken)
     {
-        var receipt = IsAdmin
-            ? await _receiptService.GetByAnyIdAsync(id, cancellationToken)
+        var scope = await AdminScopeAsync(cancellationToken);
+        var receipt = scope is not null
+            ? await _receiptService.GetByAnyIdAsync(id, scope, cancellationToken)
             : await _receiptService.GetByIdAsync(id, UserId, cancellationToken);
 
         if (receipt is null) return NotFound();
 
-        var pdf = IsAdmin
-            ? await _receiptService.GeneratePdfByAnyIdAsync(id, cancellationToken)
+        var pdf = scope is not null
+            ? await _receiptService.GeneratePdfByAnyIdAsync(id, scope, cancellationToken)
             : await _receiptService.GeneratePdfAsync(id, UserId, cancellationToken);
 
         if (pdf is null) return NotFound();
@@ -101,9 +107,9 @@ public sealed class ReceiptsController : ControllerBase
     private bool IsAdmin =>
         User.IsInRole(DomainRoles.SystemAdmin) || User.IsInRole(DomainRoles.CoopAdmin);
 
-    private string UserRole =>
-        User.FindFirstValue(ClaimTypes.Role)
-        ?? throw new InvalidOperationException("Role claim was not found.");
+    // Lido do banco a cada requisição: mudança de organização ou desativação vale na hora
+    private Task<AdminScope?> AdminScopeAsync(CancellationToken cancellationToken) =>
+        IsAdmin ? _userService.GetAdminScopeAsync(UserId, cancellationToken) : Task.FromResult<AdminScope?>(null);
 
     private int UserId => int.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)
         ?? throw new InvalidOperationException("User id claim was not found."));

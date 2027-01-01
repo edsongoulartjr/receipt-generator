@@ -141,14 +141,6 @@ ReceiptGenerator/
   "BootstrapAdmin": {
     "Enabled": false
   },
-  "Cooperative": {
-    "Name": "COOPERTÁXI JUNDIAÍ",
-    "LegalName": "Cooperativa de Trabalho dos Taxistas de Jundiaí - SP",
-    "TaxId": "44.327.517/0001-65",
-    "Phone": "(11) 97474-9974",
-    "Email": "faleconosco@coopertaxijundiaisp.com.br",
-    "City": "Jundiaí"
-  },
   "Cors": {
     "AllowedOrigins": ""
   }
@@ -183,13 +175,16 @@ Em produção, todas as configurações sensíveis são passadas como variáveis
 | `JwtSettings__Issuer` | (opcional) Emissor do token. Padrão: `receipt-generator-api` |
 | `JwtSettings__Audience` | (opcional) Público do token. Padrão: `receipt-generator-web` |
 | `Cors__AllowedOrigins` | URLs do frontend separadas por vírgula (sem barra no final) |
-| `Cooperative__Name` | Nome da cooperativa exibido no PDF |
-| `Cooperative__LegalName` | Razão social |
-| `Cooperative__TaxId` | CNPJ |
-| `Cooperative__Phone` | Telefone |
-| `Cooperative__Email` | E-mail |
-| `Cooperative__City` | Cidade (usada no campo "Local e data" do PDF) |
 | `BootstrapAdmin__Enabled` | `false` em produção após criar o primeiro admin |
+
+### Organizações (cabeçalho do recibo)
+
+Os dados que aparecem no topo do PDF (nome, razão social, CNPJ, telefone, e-mail, cidade e logo) ficam na tabela `Organizations`, e não mais na configuração. A migration `AddOrganizations` cadastra a Coopertáxi Jundiaí e vincula a ela todos os usuários existentes.
+
+- **Motorista de uma organização:** o recibo sai com os dados da organização.
+- **Motorista sem organização (independente):** o recibo sai em nome do próprio motorista, sem CNPJ nem logo de terceiros.
+- **CoopAdmin** vê e gerencia apenas recibos, relatórios e motoristas da própria organização, e não pode resetar a senha de outro admin. **SystemAdmin** vê tudo.
+- Usuários criados por um admin entram na organização dele.
 
 ---
 
@@ -460,6 +455,7 @@ Fontes embutidas no assembly (sem dependência do sistema operacional):
 | `AddUserFullName` | `FullName` (varchar 200) em Users |
 | `AddUserContactAndReceiptCancellation` | `Phone`, `Email`, `UpdatedAt` em Users; `CancelledAt`, `CancelReason` em Receipts |
 | `AddClientAddressFields` | `ZipCode`, `Street`, `Number`, `Complement`, `Neighborhood`, `City`, `State` (nullable) em Clients |
+| `AddOrganizations` | Tabela `Organizations` e `OrganizationId` (nullable, FK) em Users; cadastra a Coopertáxi e vincula a ela os usuários existentes; ativa o RLS na tabela |
 
 Os comandos `dotnet ef` sobem o host da API, que exige `JwtSettings:Secret`. Rode-os com `ASPNETCORE_ENVIRONMENT=Development` (no PowerShell: `$env:ASPNETCORE_ENVIRONMENT = "Development"`) para usar o `appsettings.Development.json`.
 
