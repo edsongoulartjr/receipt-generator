@@ -106,6 +106,7 @@ export class ReceiptsComponent implements OnInit {
         next: (user) => {
           this.cachedIssuerPhone = user.phone ?? '';
           this.cachedIssuerEmail = user.email ?? '';
+          if (this.editingReceipt) return;
           if (!this.currentReceipt.issuerPhone)
             this.currentReceipt.issuerPhone = this.cachedIssuerPhone;
           if (!this.currentReceipt.issuerEmail)
@@ -235,7 +236,9 @@ export class ReceiptsComponent implements OnInit {
     const payload = this.toApiPayload({ ...this.currentReceipt, clientId, driverUserId: this.selectedDriverId ?? undefined });
 
     if (this.editingReceipt) {
-      this.receiptService.updateReceipt(this.currentReceipt.id!, payload)
+      // A API grava o que recebe: sem estes campos, a edição apagaria o emissor do recibo
+      const { issuerName, issuerPhone, issuerEmail } = this.currentReceipt;
+      this.receiptService.updateReceipt(this.currentReceipt.id!, { ...payload, issuerName, issuerPhone, issuerEmail })
         .pipe(takeUntilDestroyed(this.destroyRef))
         .subscribe({
           next: () => {
@@ -285,12 +288,14 @@ export class ReceiptsComponent implements OnInit {
       endTime: this.toTimeInput(receipt.endTime)
     };
     this.clientNameInput = receipt.client?.name ?? '';
-    this.resolvedClientId = receipt.clientId ?? 0;
+    this.resolvedClientId = receipt.client?.id ?? 0;
     this.showNewClientPrompt = false;
     this.payerTaxIdDisplay = receipt.payerTaxId ? formatCpfCnpj(receipt.payerTaxId) : '';
     this.showExtras = !!(receipt.startTime || receipt.endTime || receipt.serviceStartDate || receipt.serviceEndDate);
     this.amountDisplay = this.formatCurrency(receipt.amount);
     this.editingReceipt = true;
+    this.formError = '';
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
   cancelEdit(): void {
@@ -329,7 +334,12 @@ export class ReceiptsComponent implements OnInit {
     this.receiptService.deleteReceipt(receipt.id, this.pendingDeleteReason.trim() || undefined)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
-        next: () => { this.pendingRequest = null; this.currentPage = 1; this.loadReceipts(); },
+        next: () => {
+          this.pendingRequest = null;
+          if (this.editingReceipt && this.currentReceipt.id === receipt.id) this.cancelEdit();
+          this.currentPage = 1;
+          this.loadReceipts();
+        },
         error: () => { this.setFeedback('Não foi possível cancelar o recibo. Tente novamente.'); }
       });
   }

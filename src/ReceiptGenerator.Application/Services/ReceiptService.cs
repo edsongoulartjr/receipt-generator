@@ -114,7 +114,7 @@ public sealed class ReceiptService : IReceiptService
     public async Task<bool> UpdateAsync(int id, int userId, ReceiptRequest request, CancellationToken cancellationToken = default)
     {
         var receipt = await _receipts.GetByIdAndUserIdAsync(id, userId, cancellationToken).ConfigureAwait(false);
-        if (receipt is null)
+        if (receipt is null || receipt.IsCancelled)
             return false;
 
         if (request.ClientId.HasValue &&
@@ -144,7 +144,7 @@ public sealed class ReceiptService : IReceiptService
     public async Task<bool> UpdateByAnyIdAsync(int id, AdminScope scope, ReceiptRequest request, CancellationToken cancellationToken = default)
     {
         var receipt = await GetInScopeAsync(id, scope, cancellationToken).ConfigureAwait(false);
-        if (receipt is null)
+        if (receipt is null || receipt.IsCancelled)
             return false;
 
         if (request.ClientId.HasValue &&

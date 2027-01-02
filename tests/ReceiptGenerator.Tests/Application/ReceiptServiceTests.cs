@@ -178,6 +178,36 @@ public sealed class ReceiptServiceTests
         await _receipts.Received(1).UpdateAsync(receipt, Arg.Any<CancellationToken>());
     }
 
+    [Fact(DisplayName = "Update returns false and changes nothing when the receipt is cancelled")]
+    public async Task UpdateAsync_WhenReceiptIsCancelled_ReturnsFalse()
+    {
+        var receipt = new Receipt(null, 10, "Original", 50m);
+        receipt.Cancel("motivo");
+        _receipts.GetByIdAndUserIdAsync(1, 10, Arg.Any<CancellationToken>()).Returns(receipt);
+
+        var request = new ReceiptRequest(null, "Atualizado", 300m, null, null, null, null, null, null, null);
+        var result = await _sut.UpdateAsync(1, 10, request);
+
+        result.Should().BeFalse();
+        receipt.Amount.Should().Be(50m);
+        await _receipts.DidNotReceive().UpdateAsync(Arg.Any<Receipt>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact(DisplayName = "Admin update returns false and changes nothing when the receipt is cancelled")]
+    public async Task UpdateByAnyIdAsync_WhenReceiptIsCancelled_ReturnsFalse()
+    {
+        var receipt = new Receipt(null, 10, "Original", 50m);
+        receipt.Cancel("motivo");
+        _receipts.GetByIdAsync(1, Arg.Any<CancellationToken>()).Returns(receipt);
+
+        var request = new ReceiptRequest(null, "Atualizado", 300m, null, null, null, null, null, null, null);
+        var result = await _sut.UpdateByAnyIdAsync(1, AdminScope.For(UserRole.SystemAdmin, null), request);
+
+        result.Should().BeFalse();
+        receipt.Amount.Should().Be(50m);
+        await _receipts.DidNotReceive().UpdateAsync(Arg.Any<Receipt>(), Arg.Any<CancellationToken>());
+    }
+
     // -----------------------------------------------------------------------
     // DeleteAsync
     // -----------------------------------------------------------------------
