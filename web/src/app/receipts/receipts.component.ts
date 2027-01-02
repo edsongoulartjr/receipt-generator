@@ -63,6 +63,11 @@ export class ReceiptsComponent implements OnInit {
   showExtras = false;
   lastCreatedReceipt: Receipt | null = null;
 
+  // PDF baixado antes do toque em Compartilhar. Só o último: cada novo download substitui o anterior.
+  private pdfDownload: { id: number; blob: Promise<Blob> } | null = null;
+  private tapAgainReceiptId: number | null = null;
+  private feedbackTimer?: ReturnType<typeof setTimeout>;
+
   currentPage = 1;
   readonly pageSize = 20;
   totalPages = 0;
@@ -246,16 +251,20 @@ export class ReceiptsComponent implements OnInit {
     if (this.editingReceipt) {
       // A API grava o que recebe: sem estes campos, a edição apagaria o emissor do recibo
       const { issuerName, issuerPhone, issuerEmail } = this.currentReceipt;
-      this.receiptService.updateReceipt(this.currentReceipt.id!, { ...payload, issuerName, issuerPhone, issuerEmail })
+      const id = this.currentReceipt.id!;
+      this.receiptService.updateReceipt(id, { ...payload, issuerName, issuerPhone, issuerEmail })
         .pipe(takeUntilDestroyed(this.destroyRef))
         .subscribe({
           next: () => {
             this.isSubmitting = false;
+            this.discardPdf(id);
             this.loadReceipts();
             this.cancelEdit();
           },
           error: (error: unknown) => {
             this.isSubmitting = false;
+            // Sem resposta, a edição pode ter sido gravada
+            this.discardPdf(id);
             this.setFormError(this.errorMessage(error, 'atualizar o recibo'));
           }
         });
@@ -269,6 +278,7 @@ export class ReceiptsComponent implements OnInit {
           this.isSubmitting = false;
           this.pendingRequest = null;
           this.lastCreatedReceipt = created;
+          if (created.id) this.downloadPdf(created.id);
           this.currentPage = 1;
           this.loadReceipts();
           this.resetForm();
@@ -324,7 +334,6 @@ export class ReceiptsComponent implements OnInit {
     if (this.lastCreatedReceipt) {
       this.shareReceipt(this.lastCreatedReceipt);
     }
-    this.lastCreatedReceipt = null;
   }
 
   dismissSuccess(): void {
@@ -339,14 +348,16 @@ export class ReceiptsComponent implements OnInit {
   confirmDelete(): void {
     const receipt = this.pendingDeleteReceipt;
     if (!receipt?.id) return;
+    const { id } = receipt;
     this.pendingDeleteReceipt = null;
 
-    this.receiptService.deleteReceipt(receipt.id, this.pendingDeleteReason.trim() || undefined)
+    this.receiptService.deleteReceipt(id, this.pendingDeleteReason.trim() || undefined)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: () => {
           this.pendingRequest = null;
-          if (this.editingReceipt && this.currentReceipt.id === receipt.id) this.cancelEdit();
+          this.discardPdf(id);
+          if (this.editingReceipt && this.currentReceipt.id === id) this.cancelEdit();
           this.currentPage = 1;
           this.loadReceipts();
         },
@@ -378,27 +389,75 @@ export class ReceiptsComponent implements OnInit {
     this.shareFeedback = '';
 
     try {
-      const blob = await firstValueFrom(this.receiptService.generateReceiptPdf(receipt.id));
+      const blob = await this.downloadPdf(receipt.id);
       const receiptNumber = (receipt.number ?? receipt.id ?? 0).toString().padStart(6, '0');
       const fileName = `Coopertaxi-Jundiai-recibo-${receiptNumber}.pdf`;
       const amountFormatted = ReceiptsComponent.currencyFormatter.format(receipt.amount);
       const title = `Recibo Nº ${receiptNumber}`;
       const text = `Recibo Nº ${receiptNumber} — ${receipt.client?.name ?? 'cliente'} — ${amountFormatted} — Coopertáxi Jundiaí.`;
 
-      const shared = await this.shareService.sharePdf(blob, fileName, title, text);
+      const shared = await this.openShareSheet(receipt.id, blob, fileName, title, text);
+      if (shared === 'tap-again') {
+        this.tapAgainReceiptId = receipt.id;
+        this.setFeedback('PDF pronto. Toque em "Enviar PDF" para compartilhar.');
+        return;
+      }
 
+      this.discardPdf(receipt.id);
       if (!shared) {
-        this.setFeedback(`PDF "${fileName}" baixado. Para enviar pelo WhatsApp, abra o WhatsApp Web e anexe o arquivo.`);
+        this.setFeedback(`PDF "${fileName}" baixado. Para enviar, anexe o arquivo na conversa do WhatsApp.`);
       }
     } catch (error) {
       if (error instanceof DOMException && error.name === 'AbortError') {
         return;
       }
       console.error('Erro ao compartilhar recibo', error);
-      this.setFeedback('Não foi possível preparar o recibo. Tente novamente.');
+      this.setFeedback(error instanceof HttpErrorResponse && error.status === 0
+        ? 'Sem conexão com o servidor. O recibo já foi emitido: confira a internet e toque em Compartilhar de novo.'
+        : 'Não foi possível preparar o recibo. Tente novamente.');
     } finally {
       this.sharingReceiptId = null;
     }
+  }
+
+  shareLabel(receipt: Receipt, label = 'Compartilhar'): string {
+    if (this.sharingReceiptId === receipt.id) return 'Preparando...';
+    return this.tapAgainReceiptId === receipt.id ? 'Enviar PDF' : label;
+  }
+
+  // O navegador só abre o compartilhamento logo após um toque. Se o PDF demorou, o toque expira
+  // (NotAllowedError) e é preciso outro. Se recusar de novo, o motivo não é a demora: baixa o arquivo.
+  private async openShareSheet(
+    id: number, blob: Blob, fileName: string, title: string, text: string
+  ): Promise<boolean | 'tap-again'> {
+    try {
+      return await this.shareService.sharePdf(blob, fileName, title, text);
+    } catch (error) {
+      if (!(error instanceof DOMException && error.name === 'NotAllowedError')) throw error;
+      if (this.tapAgainReceiptId !== id) return 'tap-again';
+      this.shareService.downloadPdf(blob, fileName);
+      return false;
+    }
+  }
+
+  private downloadPdf(id: number): Promise<Blob> {
+    if (this.pdfDownload?.id === id) return this.pdfDownload.blob;
+
+    const download = { id, blob: firstValueFrom(this.receiptService.generateReceiptPdf(id)) };
+    this.pdfDownload = download;
+    this.tapAgainReceiptId = null;
+    // Falhou: libera para o próximo toque tentar de novo. Quem espera o PDF trata o erro.
+    download.blob.catch(() => {
+      if (this.pdfDownload === download) this.pdfDownload = null;
+    });
+    return download.blob;
+  }
+
+  // Recibo compartilhado, editado ou cancelado: o PDF guardado e o aviso de emissão não valem mais
+  private discardPdf(id: number): void {
+    if (this.pdfDownload?.id === id) this.pdfDownload = null;
+    if (this.tapAgainReceiptId === id) this.tapAgainReceiptId = null;
+    if (this.lastCreatedReceipt?.id === id) this.lastCreatedReceipt = null;
   }
 
   toTimeInput(value?: string): string {
@@ -491,7 +550,8 @@ export class ReceiptsComponent implements OnInit {
 
   private setFeedback(message: string): void {
     this.shareFeedback = message;
-    setTimeout(() => { this.shareFeedback = ''; }, 12000);
+    clearTimeout(this.feedbackTimer);
+    this.feedbackTimer = setTimeout(() => { this.shareFeedback = ''; }, 12000);
   }
 
   get endsNextDay(): boolean {
