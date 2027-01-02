@@ -3,19 +3,20 @@
 }
 
 .btn-share {
-    background-color: #25d366;
+    background-color: var(--success);
     color: #fff;
     border: none;
 }
 
 .btn-share:hover,
 .btn-share:focus {
-    background-color: #1ebe5a;
+    background-color: #11633b;
     color: #fff;
 }
 
-.btn-share:disabled {
-    background-color: #7de0a8;
+.btn.btn-share:disabled {
+    background-color: #4d7a63;
+    opacity: 1; /* mostra "Preparando...": precisa continuar legível */
 }
 
 .pagination-nav {
@@ -188,13 +189,13 @@ h2 {
 .optional-hint {
     font-size: 0.78rem;
     font-weight: normal;
-    color: #888;
+    color: var(--muted);
 }
 
 .field-hint {
     margin: 4px 0 0;
     font-size: 0.78rem;
-    color: #888;
+    color: var(--muted);
 }
 
 .next-day-hint {
@@ -285,7 +286,7 @@ h2 {
 .delete-panel-hint {
     margin: 0 0 16px;
     font-size: 0.85rem;
-    color: #888;
+    color: var(--muted);
 }
 
 .delete-panel-actions {

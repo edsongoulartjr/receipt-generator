@@ -135,7 +135,7 @@
 
     <div class="receipt-created-banner" *ngIf="lastCreatedReceipt" role="alert">
         <div class="banner-content">
-            <span>Recibo <strong>#{{ (lastCreatedReceipt.number ?? lastCreatedReceipt.id ?? 0).toString().padStart(6, '0') }}</strong> emitido com sucesso!</span>
+            <span>Recibo <strong>#{{ receiptNumber(lastCreatedReceipt) }}</strong> emitido com sucesso!</span>
             <div class="banner-actions">
                 <button type="button" class="btn btn-success btn-sm" (click)="shareLastReceipt()"
                     [disabled]="sharingReceiptId !== null">
@@ -189,11 +189,12 @@
                 <div class="receipt-cards" *ngIf="receipts.length > 0">
                     <article class="receipt-card" *ngFor="let receipt of receipts; trackBy: trackByReceiptId">
                         <div>
-                            <strong>#{{ receipt.id }}</strong>
+                            <strong>#{{ receiptNumber(receipt) }}</strong>
                             <span>{{ receipt.amount | currency:'BRL':'symbol':'1.2-2' }}</span>
                         </div>
                         <h3 class="card-client-name">{{ receipt.client?.name }}</h3>
                         <small>{{ receipt.description }}</small>
+                        <small *ngIf="receipt.driverName && authService.isAdminOrAbove()">Motorista: {{ receipt.driverName }}</small>
                         <dl>
                             <div>
                                 <dt>Data</dt>
@@ -234,7 +235,7 @@
                     <table class="table table-striped table-hover" *ngIf="receipts.length > 0">
                         <thead>
                             <tr>
-                                <th>ID</th>
+                                <th>Nº</th>
                                 <th>Cliente</th>
                                 <th>Descrição</th>
                                 <th>Valor</th>
@@ -247,7 +248,7 @@
                         </thead>
                         <tbody>
                             <tr *ngFor="let receipt of receipts; trackBy: trackByReceiptId">
-                                <td>{{ receipt.id }}</td>
+                                <td>{{ receiptNumber(receipt) }}</td>
                                 <td>{{ receipt.client?.name }}</td>
                                 <td>{{ receipt.description }}</td>
                                 <td>{{ receipt.amount | currency:'BRL':'symbol':'1.2-2' }}</td>
@@ -279,7 +280,7 @@
     aria-labelledby="delete-panel-title">
     <div class="delete-panel-handle"></div>
     <h4 id="delete-panel-title">Cancelar recibo
-        #{{ ((pendingDeleteReceipt?.number ?? pendingDeleteReceipt?.id ?? 0).toString()).padStart(6, '0') }}?
+        #{{ receiptNumber(pendingDeleteReceipt) }}?
     </h4>
     <p class="delete-panel-hint">Esta ação não pode ser desfeita. O recibo ficará marcado como cancelado.</p>
     <div class="form-group">
