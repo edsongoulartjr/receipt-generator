@@ -49,6 +49,7 @@ export interface Receipt {
   driverUserId?: number;
   cancelledAt?: string;
   cancelReason?: string;
+  requestId?: string;
 }
 
 @Injectable({

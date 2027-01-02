@@ -89,8 +89,6 @@ public sealed class ReceiptService : IReceiptService
             return null;
         }
 
-        var nextNumber = await _receipts.GetNextNumberAsync(driverUserId, cancellationToken).ConfigureAwait(false);
-
         var receipt = new Receipt(
             request.ClientId,
             driverUserId,
@@ -105,11 +103,11 @@ public sealed class ReceiptService : IReceiptService
             driver.FullName,   // snapshot imutável do nome do motorista
             request.PayerTaxId,
             request.ServiceStartDate,
-            request.ServiceEndDate);
+            request.ServiceEndDate,
+            request.RequestId);
 
-        receipt.SetNumber(nextNumber);
-        await _receipts.AddAsync(receipt, cancellationToken).ConfigureAwait(false);
-        receipt = await _receipts.GetByIdAndUserIdAsync(receipt.Id, driverUserId, cancellationToken).ConfigureAwait(false) ?? receipt;
+        var id = await _receipts.AddAsync(receipt, cancellationToken).ConfigureAwait(false);
+        receipt = await _receipts.GetByIdAndUserIdAsync(id, driverUserId, cancellationToken).ConfigureAwait(false) ?? receipt;
         return Map(receipt);
     }
 

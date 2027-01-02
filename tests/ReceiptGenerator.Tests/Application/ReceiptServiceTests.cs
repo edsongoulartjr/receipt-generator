@@ -117,8 +117,6 @@ public sealed class ReceiptServiceTests
         _users.GetByIdAsync(10, Arg.Any<CancellationToken>()).Returns(driver);
         _clients.GetByIdAndUserIdAsync(1, 10, Arg.Any<CancellationToken>())
             .Returns(client);
-        _receipts.GetNextNumberAsync(10, Arg.Any<CancellationToken>())
-            .Returns(1);
         _receipts.GetByIdAndUserIdAsync(Arg.Any<int>(), 10, Arg.Any<CancellationToken>())
             .Returns((Receipt?)null);
 
@@ -278,7 +276,6 @@ public sealed class ReceiptServiceTests
         var client = new Client("Empresa", "", "", 20);
         _users.GetByIdAsync(20, Arg.Any<CancellationToken>()).Returns(driver);
         _clients.GetByIdAndUserIdAsync(1, 20, Arg.Any<CancellationToken>()).Returns(client);
-        _receipts.GetNextNumberAsync(20, Arg.Any<CancellationToken>()).Returns(1);
         _receipts.GetByIdAndUserIdAsync(Arg.Any<int>(), 20, Arg.Any<CancellationToken>())
             .Returns((Receipt?)null);
 
@@ -298,7 +295,6 @@ public sealed class ReceiptServiceTests
     {
         var driver = new User("motorista", "hash", UserRole.Driver, "Carlos");
         _users.GetByIdAsync(10, Arg.Any<CancellationToken>()).Returns(driver);
-        _receipts.GetNextNumberAsync(10, Arg.Any<CancellationToken>()).Returns(1);
         _receipts.GetByIdAndUserIdAsync(Arg.Any<int>(), 10, Arg.Any<CancellationToken>())
             .Returns((Receipt?)null);
 
@@ -310,6 +306,42 @@ public sealed class ReceiptServiceTests
         await _receipts.Received(1).AddAsync(
             Arg.Is<Receipt>(r => r.UserId == 10),
             Arg.Any<CancellationToken>());
+    }
+
+    // -----------------------------------------------------------------------
+    // CreateAsync — reenvio do mesmo formulário
+    // -----------------------------------------------------------------------
+
+    [Fact(DisplayName = "Create records the request id so a resend can be recognized")]
+    public async Task CreateAsync_WithRequestId_StoresItOnTheReceipt()
+    {
+        var requestId = Guid.NewGuid();
+        _users.GetByIdAsync(10, Arg.Any<CancellationToken>())
+            .Returns(new User("motorista", "hash", UserRole.Driver, "Carlos"));
+
+        var request = new ReceiptRequest(null, "Corrida", 50m, null, null, null, null, null, null, RequestId: requestId);
+        await _sut.CreateAsync(10, adminScope: null, request);
+
+        await _receipts.Received(1).AddAsync(
+            Arg.Is<Receipt>(r => r.RequestId == requestId),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact(DisplayName = "Create returns the receipt already issued when the request is resent")]
+    public async Task CreateAsync_WhenResent_ReturnsTheExistingReceipt()
+    {
+        var existing = new Receipt(null, 10, "Recibo já emitido", 88m);
+        existing.SetNumber(5);
+        _users.GetByIdAsync(10, Arg.Any<CancellationToken>())
+            .Returns(new User("motorista", "hash", UserRole.Driver, "Carlos"));
+        _receipts.AddAsync(Arg.Any<Receipt>(), Arg.Any<CancellationToken>()).Returns(77);
+        _receipts.GetByIdAndUserIdAsync(77, 10, Arg.Any<CancellationToken>()).Returns(existing);
+
+        var request = new ReceiptRequest(null, "Corrida", 88m, null, null, null, null, null, null, RequestId: Guid.NewGuid());
+        var result = await _sut.CreateAsync(10, adminScope: null, request);
+
+        result!.Number.Should().Be(5);
+        result.Description.Should().Be("Recibo já emitido");
     }
 
     // -----------------------------------------------------------------------

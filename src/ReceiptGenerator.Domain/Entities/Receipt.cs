@@ -21,13 +21,15 @@ public sealed class Receipt
         string? driverName = null,
         string? payerTaxId = null,
         DateOnly? serviceStartDate = null,
-        DateOnly? serviceEndDate = null)
+        DateOnly? serviceEndDate = null,
+        Guid? requestId = null)
     {
         Description = string.Empty;
         if (clientId.HasValue && clientId.Value <= 0)
             throw new ArgumentOutOfRangeException(nameof(clientId));
         ClientId = clientId;
         UserId = userId > 0 ? userId : throw new ArgumentOutOfRangeException(nameof(userId));
+        RequestId = requestId == Guid.Empty ? null : requestId;
         Date = DateTime.UtcNow;
         DriverName = Optional(driverName, 200);
         Update(description, amount, startTime, endTime, serviceDates, issuerName, issuerPhone, issuerEmail, payerTaxId, serviceStartDate, serviceEndDate);
@@ -53,6 +55,8 @@ public sealed class Receipt
     public int? ClientId { get; private set; }
     public Client? Client { get; private set; }
     public int UserId { get; private set; }
+    /// <summary>Identifica o formulário que emitiu o recibo; repetido, é um reenvio.</summary>
+    public Guid? RequestId { get; private set; }
     public User? User { get; private set; }
 
     public bool IsCancelled => CancelledAt.HasValue;

@@ -15,7 +15,8 @@ public sealed record ReceiptRequest(
     [MaxLength(18)] string? PayerTaxId = null,
     DateOnly? ServiceStartDate = null,
     DateOnly? ServiceEndDate = null,
-    int? DriverUserId = null);  // Apenas admin: emitir em nome de outro motorista
+    int? DriverUserId = null,  // Apenas admin: emitir em nome de outro motorista
+    Guid? RequestId = null);   // Identifica o formulário: reenviar não emite outro recibo
 
 public sealed record PagedResponse<T>(
     IReadOnlyList<T> Items,

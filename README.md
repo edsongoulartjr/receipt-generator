@@ -386,7 +386,7 @@ Disponível para **todos os perfis** (motoristas veem apenas os próprios dados)
 |---|---|---|---|
 | GET | `/api/receipts` | `page`, `pageSize`, `month?`, `year?`, `includeCancelled?`, `driverUserId?` | Lista paginada; motoristas veem apenas os seus; `includeCancelled` e `driverUserId` só funcionam para admins |
 | GET | `/api/receipts/{id}` | — | Detalhe do recibo |
-| POST | `/api/receipts` | — | Cria recibo; admin pode informar `driverUserId` para emitir em nome de outro |
+| POST | `/api/receipts` | — | Cria recibo; admin pode informar `driverUserId` para emitir em nome de outro. Com `requestId` (UUID do formulário), reenviar devolve o recibo já emitido em vez de criar outro |
 | PUT | `/api/receipts/{id}` | — | Atualiza recibo |
 | DELETE | `/api/receipts/{id}` | body: `{ reason? }` | **Soft cancel**: define `CancelledAt` e `CancelReason`; não remove do banco |
 | GET | `/api/receipts/{id}/pdf` | — | Gera e retorna o PDF; PDFs de recibos cancelados exibem marca d'água "CANCELADO" |
@@ -434,7 +434,7 @@ Fontes embutidas no assembly (sem dependência do sistema operacional):
 |---|---|
 | `Users` | `Id`, `Username` (único), `PasswordHash`, `FullName`, `Role`, `IsActive`, `Phone`, `Email`, `UpdatedAt`, `RefreshTokenHash`, `RefreshTokenExpiry` |
 | `Clients` | `Id`, `Name`, `Address`, `TaxId`, `ZipCode`, `Street`, `Number`, `Complement`, `Neighborhood`, `City`, `State`, `UserId` (FK → Users CASCADE) |
-| `Receipts` | `Id`, `Number`, `Date`, `Description`, `Amount`, `StartTime`, `EndTime`, `ServiceDates`, `IssuerName`, `IssuerPhone`, `IssuerEmail`, `DriverName`, `CancelledAt`, `CancelReason`, `ClientId` (FK RESTRICT), `UserId` (FK RESTRICT) |
+| `Receipts` | `Id`, `Number`, `Date`, `Description`, `Amount`, `StartTime`, `EndTime`, `ServiceDates`, `IssuerName`, `IssuerPhone`, `IssuerEmail`, `DriverName`, `CancelledAt`, `CancelReason`, `RequestId` (único por motorista), `ClientId` (FK RESTRICT), `UserId` (FK RESTRICT) |
 | `keepalive` | `id`, `pinged_at`, `ping_count` — fora do EF, criada pelo workflow de keep-alive (ver [Manter os planos gratuitos ativos](#manter-os-planos-gratuitos-ativos)) |
 
 ### Índices notáveis
@@ -456,6 +456,7 @@ Fontes embutidas no assembly (sem dependência do sistema operacional):
 | `AddUserContactAndReceiptCancellation` | `Phone`, `Email`, `UpdatedAt` em Users; `CancelledAt`, `CancelReason` em Receipts |
 | `AddClientAddressFields` | `ZipCode`, `Street`, `Number`, `Complement`, `Neighborhood`, `City`, `State` (nullable) em Clients |
 | `AddOrganizations` | Tabela `Organizations` e `OrganizationId` (nullable, FK) em Users; cadastra a Coopertáxi e vincula a ela os usuários existentes; ativa o RLS na tabela |
+| `AddReceiptRequestId` | `RequestId` (uuid, nullable) em Receipts e índice único `(UserId, RequestId)`. **Aplique antes de publicar a API** |
 
 Os comandos `dotnet ef` sobem o host da API, que exige `JwtSettings:Secret`. Rode-os com `ASPNETCORE_ENVIRONMENT=Development` (no PowerShell: `$env:ASPNETCORE_ENVIRONMENT = "Development"`) para usar o `appsettings.Development.json`.
 
@@ -536,6 +537,8 @@ Suite atual: **193 testes** cobrindo camadas de domínio, aplicação e validaç
 | `Domain/UserTests.cs` | Entidade User — construção, roles, refresh token, perfil |
 | `Domain/UserRoleTests.cs` | UserRole estático — IsValid, IsAdmin, case-sensitivity |
 | `Validation/DtoValidationTests.cs` | Atributos [Required], [MaxLength], [Range] nos DTOs via reflection |
+
+Os testes de emissão simultânea (`Infrastructure/ReceiptIssueDatabaseTests.cs`) precisam de um PostgreSQL **descartável**: defina `TEST_POSTGRES` com a conexão dele. Sem a variável, aparecem como ignorados; no CI eles sempre rodam.
 
 Para coleta de cobertura (threshold mínimo de 75%):
 

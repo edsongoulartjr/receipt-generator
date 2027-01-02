@@ -322,6 +322,20 @@ public sealed class ReceiptTests
         receipt.ClientId.Should().BeNull();
     }
 
+    [Fact(DisplayName = "Receipt keeps the request id it was created with")]
+    public void Constructor_WithRequestId_KeepsIt()
+    {
+        var requestId = Guid.NewGuid();
+
+        new Receipt(null, 1, "Corrida", 50m, requestId: requestId).RequestId.Should().Be(requestId);
+    }
+
+    [Fact(DisplayName = "Receipt treats an empty request id as no id, so receipts are not mixed up")]
+    public void Constructor_WithEmptyRequestId_StoresNull()
+    {
+        new Receipt(null, 1, "Corrida", 50m, requestId: Guid.Empty).RequestId.Should().BeNull();
+    }
+
     [Fact(DisplayName = "Update stores service start and end dates when both are provided")]
     public void Update_WithServiceDates_StoresDates()
     {
