@@ -1,4 +1,5 @@
-import { TestBed } from '@angular/core/testing';
+import { HttpErrorResponse } from '@angular/common/http';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { Observable, Subject, of, throwError } from 'rxjs';
 import { ReceiptsComponent } from './receipts.component';
 import { AuthService } from '../auth.service';
@@ -190,5 +191,147 @@ describe('ReceiptsComponent — edição do recibo', () => {
     component.editReceipt(saved);
 
     expect(scroll).toHaveBeenCalled();
+  });
+});
+
+describe('ReceiptsComponent — mensagens ao emitir', () => {
+  let fixture: ComponentFixture<ReceiptsComponent>;
+  let component: ReceiptsComponent;
+  let addReceipt: jasmine.Spy<(receipt: Receipt) => Observable<Receipt>>;
+  let updateReceipt: jasmine.Spy<(id: number, receipt: Receipt) => Observable<void>>;
+  let addClient: jasmine.Spy<(client: Client) => Observable<Client>>;
+
+  const fail = (status: number, error?: unknown) => throwError(() => new HttpErrorResponse({ status, error }));
+  const text = (selector: string): string =>
+    Array.from((fixture.nativeElement as HTMLElement).querySelectorAll(selector), e => e.textContent?.trim()).join('|');
+
+  async function submit(): Promise<string> {
+    await component.saveReceipt();
+    fixture.detectChanges();
+    return text('.form-message.error');
+  }
+
+  beforeEach(() => {
+    addReceipt = jasmine.createSpy('addReceipt').and.callFake((r: Receipt) => of({ ...r, id: 1, number: 1 }));
+    updateReceipt = jasmine.createSpy('updateReceipt').and.returnValue(of(undefined));
+    addClient = jasmine.createSpy('addClient').and.callFake((client: Client) => of({ ...client, id: 7 }));
+    const page = { items: [], page: 1, pageSize: 20, totalCount: 0, totalPages: 0 };
+
+    TestBed.configureTestingModule({
+      imports: [ReceiptsComponent],
+      providers: [
+        { provide: ReceiptService, useValue: { addReceipt, updateReceipt, getReceipts: () => of(page) } },
+        { provide: ClientService, useValue: { addClient, getClients: () => of([]) } },
+        {
+          provide: AuthService,
+          useValue: { isAdminOrAbove: () => false, isDriver: () => true, getUsername: () => 'motorista', getFullName: () => 'Motorista' }
+        },
+        { provide: UserService, useValue: { getProfile: () => of({}) } },
+        { provide: ShareService, useValue: {} }
+      ]
+    });
+    fixture = TestBed.createComponent(ReceiptsComponent);
+    component = fixture.componentInstance;
+    fixture.detectChanges();
+    component.onClientNameChange('Cliente Novo');
+    component.currentReceipt.amount = 50;
+  });
+
+  it('pede o valor e leva ao campo, sem cadastrar cliente', async () => {
+    component.currentReceipt.amount = 0;
+
+    expect(await submit()).toBe('Informe o valor do recibo.');
+    expect(document.activeElement?.id).toBe('amount');
+    expect(addClient).not.toHaveBeenCalled();
+    expect(addReceipt).not.toHaveBeenCalled();
+  });
+
+  it('pede a descrição, sem cadastrar cliente', async () => {
+    component.currentReceipt.description = '   ';
+
+    expect(await submit()).toBe('Informe a descrição do serviço.');
+    expect(document.activeElement?.id).toBe('description');
+    expect(addClient).not.toHaveBeenCalled();
+    expect(addReceipt).not.toHaveBeenCalled();
+  });
+
+  it('avisa quando a data de fim é anterior à de início, mesmo com as datas ocultas', async () => {
+    component.currentReceipt.serviceStartDate = '2026-06-02';
+    component.currentReceipt.serviceEndDate = '2026-06-01';
+
+    expect(await submit()).toBe('A data de fim não pode ser anterior à data de início.');
+    expect(addClient).not.toHaveBeenCalled();
+    expect(addReceipt).not.toHaveBeenCalled();
+  });
+
+  it('apaga o aviso do campo quando o motorista corrige', async () => {
+    component.currentReceipt.amount = 0;
+    await submit();
+
+    const amount = (fixture.nativeElement as HTMLElement).querySelector<HTMLInputElement>('#amount')!;
+    amount.value = '5000';
+    amount.dispatchEvent(new Event('input', { bubbles: true }));
+    fixture.detectChanges();
+
+    expect(text('.form-message.error')).toBe('');
+  });
+
+  it('emite a corrida que passa da meia-noite e avisa que termina no dia seguinte', async () => {
+    component.showExtras = true;
+    component.currentReceipt.startTime = '23:50';
+    component.currentReceipt.endTime = '00:20';
+    fixture.detectChanges();
+
+    expect(text('.field-hint')).toContain('Termina no dia seguinte');
+    expect(await submit()).toBe('');
+    expect(addReceipt.calls.mostRecent().args[0].startTime).toContain('T23:50');
+    expect(addReceipt.calls.mostRecent().args[0].endTime).toContain('T00:20');
+  });
+
+  it('não fala em dia seguinte quando a corrida termina no mesmo dia', () => {
+    component.showExtras = true;
+    component.currentReceipt.startTime = '10:00';
+    component.currentReceipt.endTime = '10:00';
+    fixture.detectChanges();
+
+    expect(text('.field-hint')).not.toContain('dia seguinte');
+  });
+
+  it('sem resposta, fala da conexão e diz que pode tentar de novo', async () => {
+    addReceipt.and.returnValue(fail(0));
+
+    const message = await submit();
+    expect(message).toContain('Sem conexão');
+    expect(message).toContain('não será duplicado');
+  });
+
+  it('com dado recusado, mostra o motivo da API e não culpa a conexão', async () => {
+    addReceipt.and.returnValue(fail(400, 'Motorista ou cliente não encontrado, ou inativo.'));
+    expect(await submit()).toBe('Motorista ou cliente não encontrado, ou inativo.');
+
+    addReceipt.and.returnValue(fail(400, { errors: { Amount: ['The field Amount must be between'] } }));
+    expect(await submit()).toBe('Algum dado não foi aceito. Confira o formulário e tente de novo.');
+  });
+
+  it('com falha do servidor, não culpa a conexão', async () => {
+    addReceipt.and.returnValue(fail(500));
+
+    const message = await submit();
+    expect(message).toContain('servidor');
+    expect(message.toLowerCase()).not.toContain('conexão');
+  });
+
+  it('ao cadastrar o cliente sem conexão, fala da conexão', async () => {
+    addClient.and.returnValue(fail(0));
+
+    expect(await submit()).toContain('Sem conexão');
+    expect(addReceipt).not.toHaveBeenCalled();
+  });
+
+  it('ao editar recibo que foi cancelado em outro lugar, explica', async () => {
+    updateReceipt.and.returnValue(fail(404));
+    component.editReceipt({ id: 5, description: 'Corrida', amount: 88 });
+
+    expect(await submit()).toContain('pode ter sido cancelado');
   });
 });

@@ -125,12 +125,26 @@ public sealed class ReceiptTests
         receipt.ServiceDates.Should().Be("02/06/2026");
     }
 
-    [Fact(DisplayName = "Update throws when end time is earlier than start time")]
-    public void Update_WhenEndTimeIsBeforeStartTime_Throws()
+    [Fact(DisplayName = "Update treats an earlier end time on the same date as the next day")]
+    public void Update_WhenServiceCrossesMidnight_EndsOnTheNextDay()
     {
         var receipt = new Receipt(1, 1, "Corrida", 50m);
-        var start = DateTime.UtcNow;
-        var end = start.AddMinutes(-30);
+        var start = new DateTime(1970, 1, 1, 23, 50, 0, DateTimeKind.Utc);
+        var end = new DateTime(1970, 1, 1, 0, 20, 0, DateTimeKind.Utc);
+
+        receipt.Update("Corrida", 50m, start, end, null, null, null, null);
+
+        receipt.StartTime.Should().Be(start);
+        receipt.EndTime.Should().Be(new DateTime(1970, 1, 2, 0, 20, 0, DateTimeKind.Utc));
+        receipt.EndTime!.Value.Kind.Should().Be(DateTimeKind.Utc);
+    }
+
+    [Fact(DisplayName = "Update throws when the end is on an earlier date than the start")]
+    public void Update_WhenEndDateIsBeforeStartDate_Throws()
+    {
+        var receipt = new Receipt(1, 1, "Corrida", 50m);
+        var start = new DateTime(2026, 6, 2, 0, 20, 0, DateTimeKind.Utc);
+        var end = new DateTime(2026, 6, 1, 23, 50, 0, DateTimeKind.Utc);
 
         var act = () => receipt.Update("Corrida", 50m, start, end, null, null, null, null);
 

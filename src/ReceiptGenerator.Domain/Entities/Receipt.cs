@@ -100,7 +100,13 @@ public sealed class Receipt
 
         if (startTime.HasValue && endTime.HasValue && endTime < startTime)
         {
-            throw new ArgumentException("End time cannot be earlier than start time.", nameof(endTime));
+            if (endTime.Value.Date < startTime.Value.Date)
+            {
+                throw new ArgumentException("End time cannot be earlier than start time.", nameof(endTime));
+            }
+
+            // A tela envia só a hora: fim menor que o início é a corrida que passou da meia-noite
+            endTime = endTime.Value.AddDays(1);
         }
 
         if (serviceStartDate.HasValue && serviceEndDate.HasValue && serviceEndDate < serviceStartDate)
