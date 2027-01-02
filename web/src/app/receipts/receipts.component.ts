@@ -390,7 +390,7 @@ export class ReceiptsComponent implements OnInit {
 
     try {
       const blob = await this.downloadPdf(receipt.id);
-      const receiptNumber = (receipt.number ?? receipt.id ?? 0).toString().padStart(6, '0');
+      const receiptNumber = this.receiptNumber(receipt);
       const fileName = `Coopertaxi-Jundiai-recibo-${receiptNumber}.pdf`;
       const amountFormatted = ReceiptsComponent.currencyFormatter.format(receipt.amount);
       const title = `Recibo Nº ${receiptNumber}`;
@@ -418,6 +418,11 @@ export class ReceiptsComponent implements OnInit {
     } finally {
       this.sharingReceiptId = null;
     }
+  }
+
+  // Mesmo número do PDF. A sequência é por motorista; o id é interno e não serve para achar o recibo.
+  receiptNumber(receipt: Receipt | null): string {
+    return (receipt?.number ?? receipt?.id ?? 0).toString().padStart(6, '0');
   }
 
   shareLabel(receipt: Receipt, label = 'Compartilhar'): string {

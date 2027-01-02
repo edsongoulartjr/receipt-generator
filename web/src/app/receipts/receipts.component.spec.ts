@@ -532,3 +532,67 @@ describe('ReceiptsComponent — compartilhar o PDF', () => {
     expect(banner()).toBeNull();
   });
 });
+
+describe('ReceiptsComponent — lista legível', () => {
+  // O id é interno; o número é o que sai no PDF e se repete entre motoristas
+  const receipt: Receipt = { id: 20, number: 5, description: 'Corrida', amount: 50, driverName: 'Maria' };
+
+  function render(isAdmin: boolean): HTMLElement {
+    const page = { items: [receipt], page: 1, pageSize: 20, totalCount: 1, totalPages: 1 };
+    TestBed.configureTestingModule({
+      imports: [ReceiptsComponent],
+      providers: [
+        { provide: ReceiptService, useValue: { getReceipts: () => of(page) } },
+        { provide: ClientService, useValue: { getClients: () => of([]) } },
+        {
+          provide: AuthService,
+          useValue: { isAdminOrAbove: () => isAdmin, isDriver: () => !isAdmin, getUsername: () => 'u', getFullName: () => 'U' }
+        },
+        { provide: UserService, useValue: { getProfile: () => of({}), getUsers: () => of([]), getDrivers: () => of([]) } },
+        { provide: ShareService, useValue: {} }
+      ]
+    });
+    const fixture = TestBed.createComponent(ReceiptsComponent);
+    fixture.detectChanges();
+    return fixture.nativeElement as HTMLElement;
+  }
+
+  const rgb = (color: string): number[] => color.match(/[\d.]+/g)!.map(Number);
+
+  function luminance(color: string): number {
+    const [r, g, b] = rgb(color).map(v => v / 255).map(v => v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  }
+
+  function contrast(a: string, b: string): number {
+    const [light, dark] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+    return (light + 0.05) / (dark + 0.05);
+  }
+
+  it('mostra o número do recibo, e não o id, no cartão e na tabela', () => {
+    const root = render(false);
+
+    expect(root.querySelector('.receipt-card strong')!.textContent).toBe('#000005');
+    expect(root.querySelector('tbody td')!.textContent).toBe('000005');
+    expect(root.querySelector('thead th')!.textContent).toBe('Nº');
+  });
+
+  it('identifica o motorista no cartão só para administradores', () => {
+    expect(render(true).querySelector('.receipt-card')!.textContent).toContain('Motorista: Maria');
+    TestBed.resetTestingModule();
+    expect(render(false).querySelector('.receipt-card')!.textContent).not.toContain('Maria');
+  });
+
+  it('usa contraste de pelo menos 4,5:1 no Compartilhar e nos textos de apoio', () => {
+    const root = render(false);
+    const share = root.querySelector<HTMLButtonElement>('.btn-share')!;
+
+    expect(contrast(getComputedStyle(share).color, getComputedStyle(share).backgroundColor)).toBeGreaterThanOrEqual(4.5);
+    share.disabled = true; // "Preparando..." aparece com o botão desabilitado
+    expect(getComputedStyle(share).opacity).toBe('1'); // transparência reduziria o contraste medido abaixo
+    expect(contrast(getComputedStyle(share).color, getComputedStyle(share).backgroundColor)).toBeGreaterThanOrEqual(4.5);
+
+    const formBackground = 'rgb(255, 253, 246)';
+    expect(contrast(getComputedStyle(root.querySelector('.optional-hint')!).color, formBackground)).toBeGreaterThanOrEqual(4.5);
+  });
+});

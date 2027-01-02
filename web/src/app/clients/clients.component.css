@@ -204,7 +204,7 @@
 .optional-hint {
     font-size: 0.78rem;
     font-weight: normal;
-    color: #888;
+    color: var(--muted);
 }
 
 /* ── Toast ────────────────────────────────────────────────────── */
