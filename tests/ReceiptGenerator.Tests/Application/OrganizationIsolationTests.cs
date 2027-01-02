@@ -33,7 +33,6 @@ public sealed class OrganizationIsolationTests
         _hasher.Hash(Arg.Any<string>()).Returns("novo-hash");
         _receipts.GetAllPagedAsync(default, default, default, default, default, default, default, default)
             .ReturnsForAnyArgs(((IReadOnlyList<Receipt>)new List<Receipt>(), 0));
-        _receipts.GetNextNumberAsync(default, default).ReturnsForAnyArgs(1);
     }
 
     private static User Driver(int? organizationId, string role = UserRole.Driver, bool active = true)

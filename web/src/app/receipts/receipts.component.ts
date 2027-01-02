@@ -8,6 +8,7 @@ import { AuthService } from '../auth.service';
 import { UserService, User } from '../user.service';
 import { ShareService } from '../share.service';
 import { formatCpfCnpj } from '../utils/tax-id.utils';
+import { newRequestId } from '../utils/request-id.utils';
 import { firstValueFrom } from 'rxjs';
 
 @Component({
@@ -52,6 +53,9 @@ export class ReceiptsComponent implements OnInit {
 
   private cachedIssuerPhone = '';
   private cachedIssuerEmail = '';
+
+  // Envio ainda sem resposta. Reenviar o mesmo conteúdo usa o mesmo id, e a API devolve o recibo já emitido.
+  private pendingRequest: { content: string; id: string } | null = null;
 
   showExtras = false;
   lastCreatedReceipt: Receipt | null = null;
@@ -216,6 +220,8 @@ export class ReceiptsComponent implements OnInit {
             this.clientService.addClient({ name, address: '', taxId: this.payerTaxIdDisplay || '' })
           );
           clientId = created.id!;
+          this.resolvedClientId = clientId;
+          this.showNewClientPrompt = false;
           this.clients.push(created);
         } catch {
           this.setFormError('Não foi possível cadastrar o cliente. Tente novamente.');
@@ -245,11 +251,12 @@ export class ReceiptsComponent implements OnInit {
       return;
     }
 
-    this.receiptService.addReceipt(payload)
+    this.receiptService.addReceipt({ ...payload, requestId: this.requestIdFor(payload) })
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (created) => {
           this.isSubmitting = false;
+          this.pendingRequest = null;
           this.lastCreatedReceipt = created;
           this.currentPage = 1;
           this.loadReceipts();
@@ -262,7 +269,16 @@ export class ReceiptsComponent implements OnInit {
       });
   }
 
+  private requestIdFor(payload: Receipt): string {
+    const content = JSON.stringify(payload);
+    if (this.pendingRequest?.content !== content) {
+      this.pendingRequest = { content, id: newRequestId() };
+    }
+    return this.pendingRequest.id;
+  }
+
   editReceipt(receipt: Receipt): void {
+    this.pendingRequest = null;
     this.currentReceipt = {
       ...receipt,
       startTime: this.toTimeInput(receipt.startTime),
@@ -313,7 +329,7 @@ export class ReceiptsComponent implements OnInit {
     this.receiptService.deleteReceipt(receipt.id, this.pendingDeleteReason.trim() || undefined)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
-        next: () => { this.currentPage = 1; this.loadReceipts(); },
+        next: () => { this.pendingRequest = null; this.currentPage = 1; this.loadReceipts(); },
         error: () => { this.setFeedback('Não foi possível cancelar o recibo. Tente novamente.'); }
       });
   }

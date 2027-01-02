@@ -181,6 +181,9 @@ namespace ReceiptGenerator.Infrastructure.Persistence.Migrations
                         .HasMaxLength(18)
                         .HasColumnType("character varying(18)");
 
+                    b.Property<Guid?>("RequestId")
+                        .HasColumnType("uuid");
+
                     b.Property<string>("ServiceDates")
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)");
@@ -204,6 +207,10 @@ namespace ReceiptGenerator.Infrastructure.Persistence.Migrations
                     b.HasIndex("UserId", "Date")
                         .IsDescending(false, true)
                         .HasDatabaseName("ix_receipts_userid_date");
+
+                    b.HasIndex("UserId", "RequestId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_receipts_userid_requestid");
 
                     b.ToTable("Receipts");
                 });

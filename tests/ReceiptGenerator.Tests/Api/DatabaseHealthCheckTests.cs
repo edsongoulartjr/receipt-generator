@@ -31,7 +31,7 @@ public sealed class DatabaseHealthCheckTests
         var result = await CheckAsync(canConnect: true, all => all.SkipLast(1));
 
         result.Status.Should().Be(HealthStatus.Unhealthy);
-        result.Description.Should().Contain("AddOrganizations");
+        result.Description.Should().MatchRegex(@"Pending migrations: \d{14}_\w+");
     }
 
     [Fact]

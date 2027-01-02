@@ -95,6 +95,9 @@ public sealed class ApplicationDbContext : DbContext
             entity.HasIndex(x => new { x.UserId, x.Date })
                 .HasDatabaseName("ix_receipts_userid_date")
                 .IsDescending(false, true);
+            entity.HasIndex(x => new { x.UserId, x.RequestId })
+                .HasDatabaseName("ix_receipts_userid_requestid")
+                .IsUnique();
         });
     }
 }

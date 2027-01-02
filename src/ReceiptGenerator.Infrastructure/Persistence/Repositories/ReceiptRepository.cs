@@ -136,20 +136,44 @@ public sealed class ReceiptRepository : IReceiptRepository
         return rows.Select(x => new MonthlyReport(x.Year, x.Month, x.Count, x.TotalAmount)).ToList();
     }
 
-    public async Task<int> GetNextNumberAsync(int userId, CancellationToken cancellationToken = default)
+    public Task<int> AddAsync(Receipt receipt, CancellationToken cancellationToken = default)
     {
-        var max = await _context.Receipts
-            .Where(x => x.UserId == userId)
-            .MaxAsync(x => (int?)x.Number, cancellationToken)
-            .ConfigureAwait(false);
-
-        return (max ?? 0) + 1;
+        var strategy = _context.Database.CreateExecutionStrategy();
+        return strategy.ExecuteAsync(token => AddInTransactionAsync(receipt, token), cancellationToken);
     }
 
-    public async Task AddAsync(Receipt receipt, CancellationToken cancellationToken = default)
+    private async Task<int> AddInTransactionAsync(Receipt receipt, CancellationToken cancellationToken)
     {
+        await using var transaction = await _context.Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+
+        // Trava o motorista até o commit: emissões simultâneas dele entram em fila.
+        // Sem isso, duas leem o mesmo último número, ou não enxergam o reenvio uma da outra.
+        await _context.Database.ExecuteSqlAsync(
+            $"""SELECT 1 FROM "Users" WHERE "Id" = {receipt.UserId} FOR NO KEY UPDATE""",
+            cancellationToken).ConfigureAwait(false);
+
+        var fromDriver = _context.Receipts.Where(x => x.UserId == receipt.UserId);
+
+        if (receipt.RequestId is { } requestId)
+        {
+            var issuedId = await fromDriver
+                .Where(x => x.RequestId == requestId)
+                .Select(x => (int?)x.Id)
+                .FirstOrDefaultAsync(cancellationToken)
+                .ConfigureAwait(false);
+            if (issuedId.HasValue) return issuedId.Value;
+        }
+
+        var lastNumber = await fromDriver.MaxAsync(x => (int?)x.Number, cancellationToken).ConfigureAwait(false);
+        receipt.SetNumber((lastNumber ?? 0) + 1);
         _context.Receipts.Add(receipt);
-        await _context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+
+        // Só confirma no contexto depois do commit, para a nova tentativa poder inserir de novo
+        await _context.SaveChangesAsync(acceptAllChangesOnSuccess: false, cancellationToken).ConfigureAwait(false);
+        await transaction.CommitAsync(cancellationToken).ConfigureAwait(false);
+        _context.ChangeTracker.AcceptAllChanges();
+
+        return receipt.Id;
     }
 
     public async Task UpdateAsync(Receipt receipt, CancellationToken cancellationToken = default)
