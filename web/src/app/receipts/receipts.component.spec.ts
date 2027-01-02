@@ -25,7 +25,7 @@ describe('ReceiptsComponent — reenvio do recibo', () => {
     TestBed.configureTestingModule({
       imports: [ReceiptsComponent],
       providers: [
-        { provide: ReceiptService, useValue: { addReceipt, getReceipts: () => of(page), deleteReceipt: () => of(undefined) } },
+        { provide: ReceiptService, useValue: { generateReceiptPdf: () => of(new Blob()), addReceipt, getReceipts: () => of(page), deleteReceipt: () => of(undefined) } },
         { provide: ClientService, useValue: { addClient, getClients: () => of([]) } },
         { provide: AuthService, useValue: { isAdminOrAbove: () => false } },
         { provide: UserService, useValue: { getProfile: () => of({}) } },
@@ -220,7 +220,7 @@ describe('ReceiptsComponent — mensagens ao emitir', () => {
     TestBed.configureTestingModule({
       imports: [ReceiptsComponent],
       providers: [
-        { provide: ReceiptService, useValue: { addReceipt, updateReceipt, getReceipts: () => of(page) } },
+        { provide: ReceiptService, useValue: { generateReceiptPdf: () => of(new Blob()), addReceipt, updateReceipt, getReceipts: () => of(page) } },
         { provide: ClientService, useValue: { addClient, getClients: () => of([]) } },
         {
           provide: AuthService,
@@ -333,5 +333,202 @@ describe('ReceiptsComponent — mensagens ao emitir', () => {
     component.editReceipt({ id: 5, description: 'Corrida', amount: 88 });
 
     expect(await submit()).toContain('pode ter sido cancelado');
+  });
+});
+
+describe('ReceiptsComponent — compartilhar o PDF', () => {
+  let fixture: ComponentFixture<ReceiptsComponent>;
+  let component: ReceiptsComponent;
+  let generateReceiptPdf: jasmine.Spy<(id: number) => Observable<Blob>>;
+  let sharePdf: jasmine.Spy<ShareService['sharePdf']>;
+  let downloadPdf: jasmine.Spy<ShareService['downloadPdf']>;
+
+  const issued: Receipt = { id: 1, number: 1, description: 'Corrida', amount: 50 };
+  const pdf = new Blob(['pdf'], { type: 'application/pdf' });
+  const banner = (): HTMLElement | null =>
+    (fixture.nativeElement as HTMLElement).querySelector('.receipt-created-banner');
+  const expiredTap = () => Promise.reject(new DOMException('toque expirado', 'NotAllowedError'));
+
+  async function settle(): Promise<void> {
+    await new Promise(resolve => setTimeout(resolve));
+    fixture.detectChanges();
+  }
+
+  async function issue(): Promise<void> {
+    component.currentReceipt.amount = 50;
+    await component.saveReceipt();
+    await settle();
+  }
+
+  async function tap(element: HTMLElement | null): Promise<void> {
+    Array.from(element!.querySelectorAll('button')).find(b => /compartilhar|enviar/i.test(b.textContent!))!.click();
+    await settle();
+  }
+
+  const card = (): HTMLElement => (fixture.nativeElement as HTMLElement).querySelector<HTMLElement>('.receipt-card')!;
+
+  beforeEach(() => {
+    generateReceiptPdf = jasmine.createSpy('generateReceiptPdf').and.returnValue(of(pdf));
+    sharePdf = jasmine.createSpy('sharePdf').and.resolveTo(true);
+    downloadPdf = jasmine.createSpy('downloadPdf');
+    spyOn(console, 'error');
+    const page = { items: [issued], page: 1, pageSize: 20, totalCount: 1, totalPages: 1 };
+
+    TestBed.configureTestingModule({
+      imports: [ReceiptsComponent],
+      providers: [
+        {
+          provide: ReceiptService,
+          useValue: {
+            generateReceiptPdf, addReceipt: () => of(issued), updateReceipt: () => of(undefined),
+            deleteReceipt: () => of(undefined), getReceipts: () => of(page)
+          }
+        },
+        { provide: ClientService, useValue: { getClients: () => of([]) } },
+        {
+          provide: AuthService,
+          useValue: { isAdminOrAbove: () => false, isDriver: () => true, getUsername: () => 'motorista', getFullName: () => 'Motorista' }
+        },
+        { provide: UserService, useValue: { getProfile: () => of({}) } },
+        { provide: ShareService, useValue: { sharePdf, downloadPdf } }
+      ]
+    });
+    fixture = TestBed.createComponent(ReceiptsComponent);
+    component = fixture.componentInstance;
+    fixture.detectChanges();
+  });
+
+  it('baixa o PDF ao emitir e usa o arquivo pronto no toque', async () => {
+    await issue();
+    expect(generateReceiptPdf).toHaveBeenCalledOnceWith(1);
+    expect(sharePdf).not.toHaveBeenCalled();
+
+    await tap(banner());
+    expect(sharePdf.calls.mostRecent().args[0]).toBe(pdf);
+    expect(generateReceiptPdf).toHaveBeenCalledTimes(1);
+  });
+
+  it('se o toque vem antes de o PDF chegar, espera o mesmo download', async () => {
+    const download = new Subject<Blob>();
+    generateReceiptPdf.and.returnValue(download);
+    await issue();
+    await tap(banner());
+
+    expect(banner()!.textContent).toContain('Preparando');
+    expect(sharePdf).not.toHaveBeenCalled();
+
+    download.next(pdf);
+    await settle();
+    expect(sharePdf).toHaveBeenCalledTimes(1);
+    expect(generateReceiptPdf).toHaveBeenCalledTimes(1);
+  });
+
+  it('não incomoda se o download antecipado falhar, e o toque tenta de novo', async () => {
+    generateReceiptPdf.and.returnValue(throwError(() => new HttpErrorResponse({ status: 0 })));
+    await issue();
+    expect(component.shareFeedback).toBe('');
+
+    generateReceiptPdf.and.returnValue(of(pdf));
+    await tap(banner());
+    expect(generateReceiptPdf).toHaveBeenCalledTimes(2);
+    expect(sharePdf).toHaveBeenCalledTimes(1);
+  });
+
+  it('fecha o aviso de sucesso só depois de compartilhar', async () => {
+    let finish!: (shared: boolean) => void;
+    sharePdf.and.returnValue(new Promise(resolve => { finish = resolve; }));
+    await issue();
+    await tap(banner());
+    expect(banner()).not.toBeNull();
+
+    finish(true);
+    await settle();
+    expect(banner()).toBeNull();
+  });
+
+  it('mantém o aviso quando o motorista desiste de compartilhar', async () => {
+    sharePdf.and.callFake(() => Promise.reject(new DOMException('cancelado', 'AbortError')));
+    await issue();
+    await tap(banner());
+
+    expect(banner()).not.toBeNull();
+    expect(component.shareFeedback).toBe('');
+  });
+
+  it('se o toque expirou, guarda o PDF e pede um novo toque', async () => {
+    sharePdf.and.callFake(expiredTap);
+    await tap(card());
+
+    expect(card().textContent).toContain('Enviar PDF');
+    expect(component.shareFeedback).toContain('PDF pronto');
+
+    sharePdf.and.resolveTo(true);
+    await tap(card());
+    expect(sharePdf).toHaveBeenCalledTimes(2);
+    expect(generateReceiptPdf).toHaveBeenCalledTimes(1);
+    expect(card().textContent).not.toContain('Enviar PDF');
+  });
+
+  it('se o navegador recusa também o novo toque, baixa o arquivo', async () => {
+    sharePdf.and.callFake(expiredTap);
+    await tap(card());
+    expect(downloadPdf).not.toHaveBeenCalled();
+
+    await tap(card());
+    expect(downloadPdf).toHaveBeenCalledOnceWith(pdf, 'Coopertaxi-Jundiai-recibo-000001.pdf');
+    expect(component.shareFeedback).toContain('baixado');
+    expect(card().textContent).not.toContain('Enviar PDF');
+  });
+
+  it('sem conexão, explica que o recibo já foi emitido', async () => {
+    generateReceiptPdf.and.returnValue(throwError(() => new HttpErrorResponse({ status: 0 })));
+    await tap(card());
+
+    expect(component.shareFeedback).toContain('Sem conexão');
+    expect(component.shareFeedback).toContain('já foi emitido');
+  });
+
+  it('mostra o aviso na tela mesmo com a lista rolada', async () => {
+    generateReceiptPdf.and.returnValue(throwError(() => new HttpErrorResponse({ status: 0 })));
+    await tap(card());
+
+    const feedback = (fixture.nativeElement as HTMLElement).querySelector('.share-feedback')!;
+    expect(getComputedStyle(feedback).position).toBe('fixed');
+  });
+
+  it('o aviso novo não some no tempo do aviso anterior', async () => {
+    generateReceiptPdf.and.returnValue(throwError(() => new HttpErrorResponse({ status: 0 })));
+    jasmine.clock().install();
+    try {
+      await component.shareReceipt(issued);
+      jasmine.clock().tick(11000);
+      await component.shareReceipt(issued);
+      jasmine.clock().tick(2000);
+      expect(component.shareFeedback).toContain('Sem conexão');
+      jasmine.clock().tick(10000);
+      expect(component.shareFeedback).toBe('');
+    } finally {
+      jasmine.clock().uninstall();
+    }
+  });
+
+  it('baixa outro PDF depois de editar o recibo', async () => {
+    await issue();
+    component.editReceipt(issued);
+    await component.saveReceipt();
+    await settle();
+
+    expect(banner()).toBeNull();
+    await tap(card());
+    expect(generateReceiptPdf).toHaveBeenCalledTimes(2);
+  });
+
+  it('fecha o aviso quando o recibo emitido é cancelado', async () => {
+    await issue();
+    component.deleteReceipt(issued);
+    component.confirmDelete();
+    await settle();
+
+    expect(banner()).toBeNull();
   });
 });

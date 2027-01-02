@@ -293,7 +293,7 @@ O botão "Excluir" abre um prompt solicitando o motivo do cancelamento (opcional
 
 ### Geração e compartilhamento de PDF
 
-Ao clicar em **Compartilhar**:
+Logo após emitir, o frontend já baixa o PDF, porque o navegador só abre o compartilhamento logo após um toque. Nos recibos da lista, o PDF é baixado ao clicar em **Compartilhar**; se demorar e o toque expirar, o botão muda para **Enviar PDF** e basta tocar de novo.
 
 1. O frontend solicita o PDF ao backend: `GET /api/receipts/{id}/pdf`
 2. O PDF é gerado em memória pelo QuestPDF e retornado como `application/pdf`

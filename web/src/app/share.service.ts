@@ -67,7 +67,7 @@ export class ShareService {
       return true;
     }
 
-    this.downloadFile(blob, fileName);
+    this.downloadPdf(blob, fileName);
     return false;
   }
 
@@ -83,7 +83,7 @@ export class ShareService {
     });
   }
 
-  private downloadFile(blob: Blob, fileName: string): void {
+  downloadPdf(blob: Blob, fileName: string): void {
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;

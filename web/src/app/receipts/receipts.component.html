@@ -137,7 +137,11 @@
         <div class="banner-content">
             <span>Recibo <strong>#{{ (lastCreatedReceipt.number ?? lastCreatedReceipt.id ?? 0).toString().padStart(6, '0') }}</strong> emitido com sucesso!</span>
             <div class="banner-actions">
-                <button type="button" class="btn btn-success btn-sm" (click)="shareLastReceipt()">Compartilhar agora</button>
+                <button type="button" class="btn btn-success btn-sm" (click)="shareLastReceipt()"
+                    [disabled]="sharingReceiptId !== null">
+                    <span class="spinner" *ngIf="sharingReceiptId === lastCreatedReceipt.id"></span>
+                    {{ shareLabel(lastCreatedReceipt, 'Compartilhar agora') }}
+                </button>
                 <button type="button" class="close-btn" (click)="dismissSuccess()" aria-label="Fechar">✕</button>
             </div>
         </div>
@@ -208,7 +212,7 @@
                             <button type="button" class="btn btn-share" (click)="shareReceipt(receipt)"
                                 [disabled]="sharingReceiptId !== null">
                                 <span class="spinner" *ngIf="sharingReceiptId === receipt.id"></span>
-                                {{ sharingReceiptId === receipt.id ? 'Preparando...' : 'Compartilhar' }}
+                                {{ shareLabel(receipt) }}
                             </button>
                             <button type="button" class="btn btn-info" (click)="editReceipt(receipt)">Editar</button>
                             <button type="button" class="btn btn-danger" (click)="deleteReceipt(receipt)">Excluir</button>
@@ -255,7 +259,7 @@
                                     <button type="button" class="btn btn-share btn-sm me-2" (click)="shareReceipt(receipt)"
                                         [disabled]="sharingReceiptId !== null">
                                         <span class="spinner" *ngIf="sharingReceiptId === receipt.id"></span>
-                                        {{ sharingReceiptId === receipt.id ? 'Preparando...' : 'Compartilhar' }}
+                                        {{ shareLabel(receipt) }}
                                     </button>
                                     <button type="button" class="btn btn-info btn-sm me-2" (click)="editReceipt(receipt)">Editar</button>
                                     <button type="button" class="btn btn-danger btn-sm" (click)="deleteReceipt(receipt)">Excluir</button>
