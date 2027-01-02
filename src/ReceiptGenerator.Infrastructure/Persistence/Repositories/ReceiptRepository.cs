@@ -100,7 +100,8 @@ public sealed class ReceiptRepository : IReceiptRepository
     public async Task<IReadOnlyList<MonthlyReport>> GetMonthlySummaryAsync(
         int? userId, int? year, int? month, int? organizationId, CancellationToken cancellationToken = default)
     {
-        var query = _context.Receipts.AsQueryable();
+        // Recibo cancelado não é faturamento.
+        var query = _context.Receipts.Where(x => x.CancelledAt == null);
         if (userId.HasValue) query = query.Where(x => x.UserId == userId.Value);
         if (organizationId.HasValue) query = query.Where(x => x.User!.OrganizationId == organizationId.Value);
         query = ApplyPeriod(query, year, month);
