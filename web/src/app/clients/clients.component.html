@@ -110,7 +110,8 @@
             <span>{{ pageError }}</span>
             <button type="button" (click)="loadClients()">Tentar novamente</button>
         </div>
-        <p *ngIf="clients.length === 0 && !pageError">Nenhum cliente cadastrado ainda.</p>
+        <p *ngIf="clients.length === 0 && isLoading" role="status">Carregando clientes...</p>
+        <p *ngIf="clients.length === 0 && !isLoading && !pageError">Nenhum cliente cadastrado ainda.</p>
         <ul>
             <li *ngFor="let client of clients; trackBy: trackByClientId"
                 [class.is-editing]="editingClient && client.id === currentClient.id">

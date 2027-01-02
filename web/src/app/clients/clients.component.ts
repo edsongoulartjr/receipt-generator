@@ -42,6 +42,7 @@ export class ClientsComponent implements OnInit {
   private autoFilled: Record<CepField, string> = { ...EMPTY_AUTOFILL };
 
   pageError = '';
+  isLoading = false;
   formError = '';
 
   toast = '';
@@ -72,12 +73,13 @@ export class ClientsComponent implements OnInit {
   }
 
   loadClients(): void {
+    this.isLoading = true;
     this.pageError = '';
     this.clientService.getClients()
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
-        next: (data) => { this.clients = data; },
-        error: () => { this.pageError = 'Não foi possível carregar os clientes. Verifique sua conexão e tente novamente.'; }
+        next: (data) => { this.clients = data; this.isLoading = false; },
+        error: () => { this.isLoading = false; this.pageError = 'Não foi possível carregar os clientes. Verifique sua conexão e tente novamente.'; }
       });
   }
 

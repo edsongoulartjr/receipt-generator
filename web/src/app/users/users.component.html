@@ -42,7 +42,8 @@
             <span>{{ loadError }}</span>
             <button type="button" (click)="loadUsers()">Tentar novamente</button>
         </div>
-        <p *ngIf="users.length === 0 && !loadError">Nenhum usuário cadastrado.</p>
+        <p *ngIf="users.length === 0 && isLoading" role="status">Carregando usuários...</p>
+        <p *ngIf="users.length === 0 && !isLoading && !loadError">Nenhum usuário cadastrado.</p>
 
         <div class="user-cards" *ngIf="users.length > 0">
             <article class="user-card" *ngFor="let user of users; trackBy: trackByUserId">

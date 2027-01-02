@@ -5,10 +5,10 @@ import { ReceiptsComponent } from './receipts/receipts.component';
 import { ReportComponent } from './report/report.component';
 import { UsersComponent } from './users/users.component';
 import { ProfileComponent } from './profile/profile.component';
-import { authGuard, adminGuard } from './auth.guard';
+import { authGuard, adminGuard, guestGuard } from './auth.guard';
 
 export const routes: Routes = [
-    { path: 'login', component: LoginComponent },
+    { path: 'login', component: LoginComponent, canActivate: [guestGuard] },
     { path: 'clients', component: ClientsComponent, canActivate: [authGuard] },
     { path: 'receipts', component: ReceiptsComponent, canActivate: [authGuard] },
     { path: 'report', component: ReportComponent, canActivate: [authGuard] },
