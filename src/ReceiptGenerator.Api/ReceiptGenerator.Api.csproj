@@ -15,6 +15,15 @@
       <PrivateAssets>all</PrivateAssets>
     </PackageReference>
     <PackageReference Include="Swashbuckle.AspNetCore" Version="10.3.1" />
+    <!-- Mesma versão do Infrastructure: só para localizar as fontes do pacote no item abaixo -->
+    <PackageReference Include="QuestPDF" Version="2024.3.0" GeneratePathProperty="true" />
+  </ItemGroup>
+
+  <!-- Ao publicar para um sistema específico (ReadyToRun), o .NET deixa de fora as fontes que o PDF usa -->
+  <ItemGroup Condition="'$(RuntimeIdentifier)' != ''">
+    <None Include="$(PkgQuestPDF)/runtimes/any/native/LatoFont/*"
+          Link="runtimes/any/native/LatoFont/%(Filename)%(Extension)"
+          CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>
