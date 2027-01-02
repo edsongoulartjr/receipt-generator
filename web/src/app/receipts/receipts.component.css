@@ -188,6 +188,12 @@ h2 {
     color: #888;
 }
 
+.next-day-hint {
+    font-size: 0.9rem;
+    font-weight: 600;
+    color: #7a5200;
+}
+
 .driver-display {
     margin: 8px 0 12px;
     font-size: 0.9rem;

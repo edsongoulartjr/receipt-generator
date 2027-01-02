@@ -1,3 +1,4 @@
+import { HttpErrorResponse } from '@angular/common/http';
 import { Component, DestroyRef, OnInit, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -43,6 +44,8 @@ export class ReceiptsComponent implements OnInit {
 
   pageError = '';
   formError = '';
+  // Campo que causou o formError: a mensagem aparece junto dele, e não no fim do formulário
+  invalidField: 'amount' | 'description' | 'serviceEndDate' | null = null;
   driversLoadError = '';
 
   clientNameInput = '';
@@ -205,12 +208,17 @@ export class ReceiptsComponent implements OnInit {
   }
 
   async saveReceipt(): Promise<void> {
-    if (this.isSubmitting || this.currentReceipt.amount <= 0) {
+    if (this.isSubmitting) {
+      return;
+    }
+
+    this.formError = '';
+    this.invalidField = null;
+    if (!this.validateForm()) {
       return;
     }
 
     this.isSubmitting = true;
-    this.formError = '';
     let clientId: number | undefined = this.resolvedClientId || undefined;
 
     if (!clientId) {
@@ -224,8 +232,8 @@ export class ReceiptsComponent implements OnInit {
           this.resolvedClientId = clientId;
           this.showNewClientPrompt = false;
           this.clients.push(created);
-        } catch {
-          this.setFormError('Não foi possível cadastrar o cliente. Tente novamente.');
+        } catch (error) {
+          this.setFormError(this.errorMessage(error, 'cadastrar o cliente'));
           this.isSubmitting = false;
           return;
         }
@@ -246,9 +254,9 @@ export class ReceiptsComponent implements OnInit {
             this.loadReceipts();
             this.cancelEdit();
           },
-          error: () => {
+          error: (error: unknown) => {
             this.isSubmitting = false;
-            this.setFormError('Não foi possível atualizar o recibo. Tente novamente.');
+            this.setFormError(this.errorMessage(error, 'atualizar o recibo'));
           }
         });
       return;
@@ -265,9 +273,9 @@ export class ReceiptsComponent implements OnInit {
           this.loadReceipts();
           this.resetForm();
         },
-        error: () => {
+        error: (error: unknown) => {
           this.isSubmitting = false;
-          this.setFormError('Não foi possível emitir o recibo. Verifique sua conexão e tente novamente.');
+          this.setFormError(this.errorMessage(error, 'emitir o recibo'));
         }
       });
   }
@@ -295,6 +303,7 @@ export class ReceiptsComponent implements OnInit {
     this.amountDisplay = this.formatCurrency(receipt.amount);
     this.editingReceipt = true;
     this.formError = '';
+    this.invalidField = null;
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
@@ -307,6 +316,7 @@ export class ReceiptsComponent implements OnInit {
     this.showExtras = false;
     this.selectedDriverId = null;
     this.formError = '';
+    this.invalidField = null;
     this.resetClientState();
   }
 
@@ -482,6 +492,62 @@ export class ReceiptsComponent implements OnInit {
   private setFeedback(message: string): void {
     this.shareFeedback = message;
     setTimeout(() => { this.shareFeedback = ''; }, 12000);
+  }
+
+  get endsNextDay(): boolean {
+    const { startTime, endTime } = this.currentReceipt;
+    return !!startTime && !!endTime && endTime < startTime;
+  }
+
+  clearFieldError(): void {
+    if (this.invalidField) {
+      this.invalidField = null;
+      this.formError = '';
+    }
+  }
+
+  private validateForm(): boolean {
+    const { amount, description, serviceStartDate, serviceEndDate } = this.currentReceipt;
+
+    if (!(amount > 0)) {
+      return this.rejectField('amount', 'Informe o valor do recibo.');
+    }
+    if (!description?.trim()) {
+      return this.rejectField('description', 'Informe a descrição do serviço.');
+    }
+    if (serviceStartDate && serviceEndDate && serviceEndDate < serviceStartDate) {
+      this.showExtras = true;
+      return this.rejectField('serviceEndDate', 'A data de fim não pode ser anterior à data de início.');
+    }
+    return true;
+  }
+
+  private rejectField(field: NonNullable<typeof this.invalidField>, message: string): false {
+    this.invalidField = field;
+    this.formError = message;
+    // Foco dentro do toque: fora dele, o iPhone não abre o teclado
+    document.getElementById(field)?.focus({ preventScroll: true });
+    setTimeout(() => document.getElementById(field)?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 50);
+    return false;
+  }
+
+  private errorMessage(error: unknown, action: string): string {
+    const status = error instanceof HttpErrorResponse ? error.status : undefined;
+
+    if (status === 0) {
+      const safe = this.editingReceipt ? '' : ' Com os mesmos dados, o recibo não será duplicado.';
+      return `Sem conexão com o servidor. Confira a internet e tente de novo.${safe}`;
+    }
+    if (status === 400) {
+      const reason: unknown = (error as HttpErrorResponse).error;
+      return typeof reason === 'string' && reason
+        ? reason
+        : 'Algum dado não foi aceito. Confira o formulário e tente de novo.';
+    }
+    if (status === 404 && this.editingReceipt) {
+      return 'Não foi possível atualizar: o recibo pode ter sido cancelado. Recarregue a página e confira.';
+    }
+    return `O servidor não conseguiu ${action}. Aguarde um momento e tente de novo.`;
   }
 
   private setFormError(message: string): void {
